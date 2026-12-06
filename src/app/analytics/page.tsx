@@ -1,11 +1,5 @@
-import { PlaceholderSectionView } from "@/features/routes/PlaceholderSectionView";
+import { UsageAnalyticsWorkspace } from "@/features/usage/UsageAnalyticsWorkspace";
 
 export default function AnalyticsPage() {
-  return (
-    <PlaceholderSectionView
-      title="Usage & Analytics"
-      description="Inspect request throughput, provider error rates, P95 latency, and quota utilization."
-      stageNote="Time-series aggregation and live provider telemetry charts will connect once the telemetry ingestion pipeline is implemented."
-    />
-  );
+  return <UsageAnalyticsWorkspace mode="analytics" />;
 }

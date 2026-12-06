@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Settings,
+  Terminal,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -31,6 +32,7 @@ const NAV_ICONS: Record<NavIconName, ComponentType<{ className?: string }>> = {
   compass: Compass,
   layers: Layers,
   "key-round": KeyRound,
+  terminal: Terminal,
   activity: Activity,
   history: History,
   "book-open": BookOpen,

@@ -238,6 +238,114 @@ export interface ProviderComparisonPayload {
   items: ComparisonEntryItem[];
 }
 
+export interface ExecutionParameterSpec {
+  name: string;
+  type: "string" | "number" | "boolean";
+  required: boolean;
+  description: string;
+  example: string | number | boolean;
+}
+
+export interface ExecutableOperationSpec {
+  operation: string;
+  label: string;
+  description: string;
+  method: "GET" | "POST";
+  endpointPath: string;
+  idempotent: boolean;
+  parameters: ExecutionParameterSpec[];
+}
+
+export interface ExecutableCatalogItem {
+  catalogSlug: string;
+  name: string;
+  description: string | null;
+  providerSlug: string;
+  providerName: string;
+  categorySlug: string;
+  categoryName: string;
+  accessType: ProviderAccessType;
+  authenticationType: AuthenticationType;
+  verificationStatus: CatalogVerificationStatus;
+  documentationUrl: string | null;
+  requiresPaidConsent: boolean;
+  credentialsConfigured: boolean;
+  cachingEnabled: boolean;
+  operations: ExecutableOperationSpec[];
+}
+
+export interface ExecutionSuccessEnvelope {
+  success: true;
+  data: Record<string, unknown>;
+  raw?: unknown;
+  meta: {
+    requestId: string;
+    provider: string;
+    catalogSlug: string;
+    operation: string;
+    accessType: ProviderAccessType;
+    authenticationType: AuthenticationType;
+    executedAt: string;
+    durationMs: number;
+    retryCount: number;
+    cached: boolean;
+  };
+  error: null;
+}
+
+export interface UsageExecutionRecord {
+  id: string;
+  requestId: string;
+  catalogSlug: string;
+  catalogName: string;
+  providerSlug: string;
+  providerName: string;
+  projectId: string;
+  projectName: string;
+  apiKeyId: string;
+  apiKeyName: string;
+  apiKeyPrefix: string;
+  operation: string;
+  accessType: ProviderAccessType;
+  status: "SUCCESS" | "FAILED" | "BLOCKED_POLICY" | "RATE_LIMITED" | "TIMEOUT";
+  httpStatus: number;
+  durationMs: number;
+  retryCount: number;
+  errorCode: string | null;
+  cached: boolean;
+  executedAt: string;
+}
+
+export interface UsageSummaryPayload {
+  totals: {
+    totalExecutions: number;
+    successfulExecutions: number;
+    failedExecutions: number;
+    averageDurationMs: number;
+  };
+  mostUsedApis: Array<{
+    catalogSlug: string;
+    name: string;
+    providerName: string;
+    count: number;
+    successCount: number;
+  }>;
+  usageByProject: Array<{
+    projectId: string;
+    projectName: string;
+    count: number;
+    failedCount: number;
+  }>;
+  usageByApiKey: Array<{
+    apiKeyId: string;
+    keyName: string;
+    keyPrefix: string;
+    count: number;
+    failedCount: number;
+  }>;
+  recentExecutions: UsageExecutionRecord[];
+}
+
 export interface AuthUser {
   id: string;
   name: string;

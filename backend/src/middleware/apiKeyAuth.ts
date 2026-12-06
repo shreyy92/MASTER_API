@@ -68,7 +68,7 @@ export function requireApiKey(options: ApiKeyAuthOptions = {}) {
       });
 
       if (!record || !timingSafeEqualHex(computedHash, record.keyHash)) {
-        throw new ApiError(401, "API_KEY_INVALID", "Invalid MASTER_API key");
+        throw new ApiError(401, "INVALID_API_KEY", "Invalid MASTER_API key");
       }
 
       if (record.status === "REVOKED" || record.revokedAt !== null) {

@@ -118,6 +118,14 @@ enum ApiKeyStatus {
   EXPIRED
 }
 
+enum ExecutionStatus {
+  SUCCESS
+  FAILED
+  BLOCKED_POLICY
+  RATE_LIMITED
+  TIMEOUT
+}
+
 model User {
   id                  String               @id @default(cuid())
   name                String
@@ -129,6 +137,7 @@ model User {
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   apiKeys             ApiKey[]
+  executions          ApiExecution[]
 
   @@index([email])
 }
@@ -142,6 +151,7 @@ model Project {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   apiKeys     ApiKey[]
+  executions  ApiExecution[]
 
   @@index([ownerId])
 }
@@ -188,6 +198,7 @@ model ApiKey {
   revokedAt  DateTime?
   user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  executions ApiExecution[]
 
   @@index([userId, status])
   @@index([projectId])
@@ -216,6 +227,7 @@ model ApiProvider {
   updatedAt          DateTime                  @updatedAt
   categories         ProviderCategory[]
   catalogEntries     ApiCatalogEntry[]
+  executions         ApiExecution[]
 
   @@index([accessType, status])
   @@index([verificationStatus])
@@ -284,6 +296,7 @@ model ApiCatalogEntry {
   updatedAt            DateTime                  @updatedAt
   provider             ApiProvider               @relation(fields: [providerId], references: [id], onDelete: Cascade)
   category             ApiCategory               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  executions           ApiExecution[]
 
   @@index([providerId])
   @@index([categoryId])
@@ -414,4 +427,35 @@ model VerificationCheck {
   candidate   DiscoveredCandidate     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
   @@index([candidateId, checkType])
+}
+
+model ApiExecution {
+  id             String             @id @default(cuid())
+  requestId      String             @unique
+  userId         String
+  projectId      String
+  apiKeyId       String
+  catalogEntryId String
+  providerId     String
+  operation      String
+  accessType     ProviderAccessType
+  status         ExecutionStatus
+  httpStatus     Int
+  durationMs     Int
+  retryCount     Int                @default(0)
+  errorCode      String?
+  cached         Boolean            @default(false)
+  executedAt     DateTime           @default(now())
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project        Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  apiKey         ApiKey             @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  catalogEntry   ApiCatalogEntry    @relation(fields: [catalogEntryId], references: [id], onDelete: Cascade)
+  provider       ApiProvider        @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([userId, executedAt])
+  @@index([projectId, executedAt])
+  @@index([apiKeyId, executedAt])
+  @@index([catalogEntryId])
+  @@index([providerId])
+  @@index([status])
 }

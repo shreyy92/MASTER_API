@@ -300,6 +300,7 @@ export async function safeFetchExternal(
   const fetchFn = options.fetchImpl ?? fetch;
 
   let currentUrl = initialUrl;
+  const initialOrigin = new URL(initialUrl).origin;
   const redirectChain: string[] = [];
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
@@ -307,6 +308,7 @@ export async function safeFetchExternal(
       currentUrl,
       options.dnsLookup
     );
+    const sameOriginAsInitial = validatedUrl.origin === initialOrigin;
 
     let lastError: unknown = null;
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
@@ -322,6 +324,7 @@ export async function safeFetchExternal(
             Accept:
               "application/json, application/vnd.oai.openapi+json, text/markdown, text/plain, text/html;q=0.8",
             "User-Agent": "MASTER_API-Discovery-Verifier/1.0 (+public-docs-only)",
+            ...(sameOriginAsInitial ? options.providerHeaders : {}),
           },
         });
         clearTimeout(timer);

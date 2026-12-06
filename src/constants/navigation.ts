@@ -37,6 +37,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     group: "primary",
   },
   {
+    id: "playground",
+    label: "API Playground",
+    href: "/playground",
+    icon: "terminal",
+    group: "primary",
+  },
+  {
     id: "analytics",
     label: "Usage & Analytics",
     href: "/analytics",
@@ -72,6 +79,7 @@ export const ROUTE_BREADCRUMBS: Record<string, string> = {
   "/discovery": "API Discovery",
   "/categories": "Categories",
   "/keys": "API Keys",
+  "/playground": "API Playground",
   "/analytics": "Usage & Analytics",
   "/history": "Request History",
   "/docs": "Documentation",

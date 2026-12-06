@@ -10,6 +10,7 @@ import type {
   DiscoveryRunStatus,
   DiscoverySourceType,
   DiscoveryTrustLevel,
+  ExecutionStatus,
   Prisma,
   PrismaClient,
   ProviderAccessType,
@@ -205,6 +206,25 @@ interface VerificationCheckRow {
   checkedAt: Date;
 }
 
+interface ApiExecutionRow {
+  id: string;
+  requestId: string;
+  userId: string;
+  projectId: string;
+  apiKeyId: string;
+  catalogEntryId: string;
+  providerId: string;
+  operation: string;
+  accessType: ProviderAccessType;
+  status: ExecutionStatus;
+  httpStatus: number;
+  durationMs: number;
+  retryCount: number;
+  errorCode: string | null;
+  cached: boolean;
+  executedAt: Date;
+}
+
 interface ProviderCategoryRow {
   providerId: string;
   categoryId: string;
@@ -346,6 +366,25 @@ interface VerificationCheckRow {
   checkedAt: Date;
 }
 
+interface ApiExecutionRow {
+  id: string;
+  requestId: string;
+  userId: string;
+  projectId: string;
+  apiKeyId: string;
+  catalogEntryId: string;
+  providerId: string;
+  operation: string;
+  accessType: ProviderAccessType;
+  status: ExecutionStatus;
+  httpStatus: number;
+  durationMs: number;
+  retryCount: number;
+  errorCode: string | null;
+  cached: boolean;
+  executedAt: Date;
+}
+
 function pickSelect<T extends Record<string, unknown>>(
   row: T,
   select?: Record<string, boolean>
@@ -373,6 +412,7 @@ export function createInMemoryPrisma() {
   const discoveredCandidates: DiscoveredCandidateRow[] = [];
   const discoveryEvidence: DiscoveryEvidenceRow[] = [];
   const verificationChecks: VerificationCheckRow[] = [];
+  const apiExecutions: ApiExecutionRow[] = [];
 
   const nextId = (prefix: string) =>
     `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
@@ -1265,6 +1305,8 @@ export function createInMemoryPrisma() {
                     slug: prov?.slug ?? "",
                     baseUrl: prov?.baseUrl ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
+                    status: prov?.status ?? "ACTIVE",
+                    verificationStatus: prov?.verificationStatus ?? "VERIFIED",
                   },
                 }
               : {}),
@@ -1310,6 +1352,8 @@ export function createInMemoryPrisma() {
                   name: prov?.name ?? "",
                   slug: prov?.slug ?? "",
                   websiteUrl: prov?.websiteUrl ?? null,
+                  status: prov?.status ?? "ACTIVE",
+                  verificationStatus: prov?.verificationStatus ?? "VERIFIED",
                 },
               }
             : {}),
@@ -1638,6 +1682,105 @@ export function createInMemoryPrisma() {
         };
         verificationChecks.push(row);
         return { ...row };
+      },
+    },
+
+    apiExecution: {
+      async create(args: {
+        data: Omit<ApiExecutionRow, "id" | "executedAt"> & {
+          executedAt?: Date;
+        };
+      }) {
+        const row: ApiExecutionRow = {
+          id: nextId("exec"),
+          ...args.data,
+          executedAt: args.data.executedAt ?? new Date(),
+        };
+        apiExecutions.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: {
+          userId?: string;
+          projectId?: string;
+          apiKeyId?: string;
+          status?: ExecutionStatus;
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        include?: {
+          catalogEntry?: unknown;
+          provider?: unknown;
+          project?: unknown;
+          apiKey?: unknown;
+        };
+      }) {
+        const filtered = apiExecutions.filter((row) => {
+          const w = args?.where;
+          if (!w) return true;
+          if (w.userId && row.userId !== w.userId) return false;
+          if (w.projectId && row.projectId !== w.projectId) return false;
+          if (w.apiKeyId && row.apiKeyId !== w.apiKeyId) return false;
+          if (w.status && row.status !== w.status) return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as ApiExecutionRow[];
+        return sorted.slice(0, args?.take).map((row) => {
+          const entry = apiCatalogEntries.find((e) => e.id === row.catalogEntryId);
+          const prov = apiProviders.find((p) => p.id === row.providerId);
+          const proj = projects.find((p) => p.id === row.projectId);
+          const key = apiKeys.find((k) => k.id === row.apiKeyId);
+          return {
+            ...row,
+            ...(args?.include?.catalogEntry
+              ? {
+                  catalogEntry: {
+                    id: entry?.id ?? "",
+                    name: entry?.name ?? "",
+                    slug: entry?.slug ?? "",
+                  },
+                }
+              : {}),
+            ...(args?.include?.provider
+              ? {
+                  provider: {
+                    id: prov?.id ?? "",
+                    name: prov?.name ?? "",
+                    slug: prov?.slug ?? "",
+                  },
+                }
+              : {}),
+            ...(args?.include?.project
+              ? {
+                  project: {
+                    id: proj?.id ?? "",
+                    name: proj?.name ?? "Unknown Project",
+                  },
+                }
+              : {}),
+            ...(args?.include?.apiKey
+              ? {
+                  apiKey: {
+                    id: key?.id ?? "",
+                    name: key?.name ?? "",
+                    keyPrefix: key?.keyPrefix ?? "",
+                  },
+                }
+              : {}),
+          };
+        });
+      },
+      async count(args?: {
+        where?: Parameters<typeof db.apiExecution.findMany>[0] extends infer T
+          ? T extends { where?: infer W }
+            ? W
+            : never
+          : never;
+      }) {
+        return (await this.findMany({ where: args?.where })).length;
       },
     },
   };

@@ -132,6 +132,97 @@ test("Frontend backendApiService formats Step 5 catalogue, category, and provide
     assert.ok(requestedUrls[11].startsWith("/api/v1/discovery/compare?"));
     assert.ok(requestedUrls[11].includes("category=weather-climate"));
     assert.ok(requestedUrls[11].includes("search=weather"));
+
+    await svc.fetchExecutableCatalog();
+    await svc.fetchUsageSummary({ projectId: "prj_1", limit: 50 });
+
+    assert.equal(requestedUrls[12], "/api/v1/execute/catalog");
+    assert.ok(requestedUrls[13].startsWith("/api/v1/usage/summary?"));
+    assert.ok(requestedUrls[13].includes("projectId=prj_1"));
+  } finally {
+    server.close();
+  }
+});
+
+test("Frontend executeCatalogApi sends Bearer API key and returns normalized execution envelope", async () => {
+  let seenAuth = "";
+  let seenPath = "";
+  const server = http.createServer((req, res) => {
+    seenAuth = req.headers.authorization ?? "";
+    seenPath = req.url ?? "";
+    res.setHeader("Content-Type", "application/json");
+    if (seenPath.includes("open-meteo")) {
+      res.statusCode = 200;
+      res.end(
+        JSON.stringify({
+          success: true,
+          data: { temperature: 22.1 },
+          meta: {
+            requestId: "req_123",
+            provider: "open-meteo",
+            catalogSlug: "open-meteo-weather-forecast",
+            operation: "current-weather",
+            accessType: "PUBLIC_NO_KEY",
+            authenticationType: "NONE",
+            executedAt: "2026-12-06T12:00:00.000Z",
+            durationMs: 120,
+            retryCount: 0,
+            cached: false,
+          },
+          error: null,
+        })
+      );
+      return;
+    }
+
+    res.statusCode = 403;
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: {
+          code: "PAID_CONSENT_REQUIRED",
+          message: "Explicit consent required",
+        },
+      })
+    );
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  process.env.NEXT_PUBLIC_API_BASE_URL = `http://127.0.0.1:${addr.port}/api/v1`;
+
+  try {
+    const svc = await import("../src/services/backendApiService.ts");
+    const { ApiClientError } = await import("../src/lib/apiClient.ts");
+
+    const ok = await svc.executeCatalogApi(
+      "open-meteo-weather-forecast",
+      "ma_live_test_123456",
+      {
+        operation: "current-weather",
+        parameters: { latitude: 10, longitude: 20 },
+        consent: { allowPaidProvider: false },
+      }
+    );
+    assert.equal(seenAuth, "Bearer ma_live_test_123456");
+    assert.equal(ok.data.temperature, 22.1);
+    assert.equal(ok.meta.requestId, "req_123");
+
+    await assert.rejects(
+      () =>
+        svc.executeCatalogApi("paid-api", "ma_live_test_123456", {
+          operation: "run",
+          parameters: {},
+          consent: { allowPaidProvider: false },
+        }),
+      (err) => {
+        assert.ok(err instanceof ApiClientError);
+        assert.equal(err.status, 403);
+        assert.equal(err.code, "PAID_CONSENT_REQUIRED");
+        return true;
+      }
+    );
   } finally {
     server.close();
   }

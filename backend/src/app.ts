@@ -8,6 +8,8 @@ import { env } from "./config/env";
 import { errorHandler } from "./middleware/errorHandler";
 import { notFoundHandler } from "./middleware/notFoundHandler";
 import { requestLogger } from "./middleware/requestLogger";
+import type { SafeFetchOptions } from "./modules/discovery/types/discoveryTypes";
+import type { SecretResolver } from "./modules/execution/providers/providerConfigService";
 import { createV1Router } from "./routes";
 import { ApiError } from "./utils/ApiError";
 
@@ -15,6 +17,9 @@ export interface CreateAppOptions {
   db?: PrismaClient;
   authLimiter?: RequestHandler;
   keyLimiter?: RequestHandler;
+  executeLimiter?: RequestHandler;
+  secretResolver?: SecretResolver;
+  safeFetchOptions?: SafeFetchOptions;
   disableRequestLog?: boolean;
 }
 
@@ -59,6 +64,9 @@ export function createApp(options: CreateAppOptions = {}) {
       db: options.db,
       authLimiter: options.authLimiter,
       keyLimiter: options.keyLimiter,
+      executeLimiter: options.executeLimiter,
+      secretResolver: options.secretResolver,
+      safeFetchOptions: options.safeFetchOptions,
     })
   );
 

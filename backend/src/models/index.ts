@@ -17,6 +17,8 @@ export type {
   DiscoverySource,
   DiscoverySourceType,
   DiscoveryTrustLevel,
+  ExecutionStatus,
+  ApiExecution,
   PasswordResetToken,
   Project,
   ProviderAccessType,

@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/apiClient";
+import { ApiClientError, apiRequest, getApiBaseUrl } from "@/lib/apiClient";
 import type {
   ApiCategoryItem,
   ApiKeyMetadata,
@@ -15,12 +15,15 @@ import type {
   DatabaseHealthData,
   DiscoverySourceItem,
   DiscoveryStatusSnapshot,
+  ExecutableCatalogItem,
+  ExecutionSuccessEnvelope,
   PaginatedResult,
   ProjectItem,
   ProviderAccessType,
   ProviderComparisonPayload,
   ProviderStatus,
   RotatedApiKeyPayload,
+  UsageSummaryPayload,
 } from "@/types/api";
 
 export interface ListCategoriesParams {
@@ -227,6 +230,67 @@ export async function compareCatalogProviders(params: {
     limit: params.limit,
   });
   return apiRequest<ProviderComparisonPayload>(`/discovery/compare${qs}`);
+}
+
+export async function fetchExecutableCatalog(): Promise<{
+  items: ExecutableCatalogItem[];
+}> {
+  return apiRequest<{ items: ExecutableCatalogItem[] }>("/execute/catalog");
+}
+
+export async function executeCatalogApi(
+  catalogSlug: string,
+  apiKey: string,
+  body: {
+    operation: string;
+    parameters: Record<string, unknown>;
+    headers?: Record<string, string>;
+    consent: { allowPaidProvider: boolean };
+    includeRaw?: boolean;
+  }
+): Promise<ExecutionSuccessEnvelope> {
+  const url = `${getApiBaseUrl()}/execute/${encodeURIComponent(catalogSlug)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Bearer ${apiKey.trim()}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const parsed = (await res.json()) as
+    | ExecutionSuccessEnvelope
+    | {
+        success: false;
+        error?: { code?: string; message?: string; details?: unknown };
+      };
+
+  if (!res.ok || !parsed.success) {
+    const errObj = !parsed.success ? parsed.error : undefined;
+    throw new ApiClientError(
+      res.status,
+      errObj?.code ?? "EXECUTION_FAILED",
+      errObj?.message ?? `Execution request failed with status ${res.status}`,
+      errObj?.details
+    );
+  }
+
+  return parsed;
+}
+
+export async function fetchUsageSummary(params: {
+  projectId?: string;
+  apiKeyId?: string;
+  limit?: number;
+} = {}): Promise<UsageSummaryPayload> {
+  const qs = buildQueryString({
+    projectId: params.projectId,
+    apiKeyId: params.apiKeyId,
+    limit: params.limit,
+  });
+  return apiRequest<UsageSummaryPayload>(`/usage/summary${qs}`);
 }
 
 // Authentication Endpoints

@@ -91,6 +91,7 @@ export interface SafeFetchOptions {
   maxRedirects?: number;
   maxRetries?: number;
   allowedContentTypes?: string[];
+  providerHeaders?: Record<string, string>;
   dnsLookup?: (hostname: string) => Promise<Array<{ address: string; family?: number }>>;
   fetchImpl?: typeof fetch;
 }

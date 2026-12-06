@@ -4,6 +4,7 @@ export type NavIconName =
   | "compass"
   | "layers"
   | "key-round"
+  | "terminal"
   | "activity"
   | "history"
   | "book-open"
