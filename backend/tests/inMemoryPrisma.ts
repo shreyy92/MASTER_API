@@ -2,12 +2,20 @@ import crypto from "node:crypto";
 import type {
   ApiKeyStatus,
   AuthenticationType,
+  CandidateReviewStatus,
+  CandidateVerificationStatus,
   CatalogVerificationStatus,
   CategoryStatus,
+  DiscoveryEvidenceType,
+  DiscoveryRunStatus,
+  DiscoverySourceType,
+  DiscoveryTrustLevel,
   Prisma,
   PrismaClient,
   ProviderAccessType,
   ProviderStatus,
+  VerificationCheckStatus,
+  VerificationCheckType,
 } from "@prisma/client";
 
 interface UserRow {
@@ -90,10 +98,111 @@ interface ApiProviderRow {
   termsUrl: string | null;
   privacyUrl: string | null;
   verificationStatus: CatalogVerificationStatus;
+  openApiUrl: string | null;
   sourceUrl: string | null;
+  discoveryCandidateId: string | null;
   lastVerifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface DiscoverySourceRow {
+  id: string;
+  name: string;
+  slug: string;
+  sourceType: DiscoverySourceType;
+  adapterType: string;
+  baseUrl: string;
+  documentationUrl: string | null;
+  licenseName: string | null;
+  enabled: boolean;
+  trustLevel: DiscoveryTrustLevel;
+  lastRunAt: Date | null;
+  lastSuccessfulRunAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface DiscoveryRunRow {
+  id: string;
+  sourceId: string;
+  status: DiscoveryRunStatus;
+  categoryFilter: string | null;
+  startedAt: Date;
+  completedAt: Date | null;
+  discoveredCount: number;
+  normalizedCount: number;
+  duplicateCount: number;
+  rejectedCount: number;
+  errorSummary: string | null;
+  createdAt: Date;
+}
+
+interface DiscoveredCandidateRow {
+  id: string;
+  discoveryRunId: string;
+  sourceId: string;
+  providerName: string;
+  providerSlug: string;
+  providerDomain: string;
+  apiName: string;
+  apiSlug: string;
+  description: string | null;
+  documentationUrl: string | null;
+  websiteUrl: string | null;
+  baseUrl: string;
+  openApiUrl: string | null;
+  categorySuggestion: string;
+  tags: string[];
+  capabilities: string[];
+  authenticationType: AuthenticationType;
+  accessType: ProviderAccessType;
+  rateLimit: string | null;
+  freeTierLimit: string | null;
+  pricingDescription: string | null;
+  supportedRegions: string[];
+  termsUrl: string | null;
+  privacyUrl: string | null;
+  licenseName: string | null;
+  attributionRequired: boolean | null;
+  commercialUseNotes: string | null;
+  verificationStatus: CandidateVerificationStatus;
+  verificationConfidence: number;
+  reviewStatus: CandidateReviewStatus;
+  duplicateOfCandidateId: string | null;
+  duplicateOfCatalogId: string | null;
+  duplicateKind: string | null;
+  publishedCatalogEntryId: string | null;
+  reviewNotes: string | null;
+  reviewedAt: Date | null;
+  reviewedBy: string | null;
+  lastVerifiedAt: Date | null;
+  discoveredAt: Date;
+  updatedAt: Date;
+}
+
+interface DiscoveryEvidenceRow {
+  id: string;
+  candidateId: string;
+  fieldName: string;
+  extractedValue: string;
+  sourceUrl: string;
+  sourceType: DiscoverySourceType;
+  evidenceType: DiscoveryEvidenceType;
+  confidence: number;
+  retrievedAt: Date;
+}
+
+interface VerificationCheckRow {
+  id: string;
+  candidateId: string;
+  checkType: VerificationCheckType;
+  status: VerificationCheckStatus;
+  result: string;
+  sourceUrl: string | null;
+  confidence: number;
+  details: Prisma.JsonValue | null;
+  checkedAt: Date;
 }
 
 interface ProviderCategoryRow {
@@ -130,10 +239,111 @@ interface ApiCatalogEntryRow {
   privacyUrl: string | null;
   deprecationNotes: string | null;
   verificationStatus: CatalogVerificationStatus;
+  openApiUrl: string | null;
   sourceUrl: string | null;
+  discoveryCandidateId: string | null;
   lastVerifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface DiscoverySourceRow {
+  id: string;
+  name: string;
+  slug: string;
+  sourceType: DiscoverySourceType;
+  adapterType: string;
+  baseUrl: string;
+  documentationUrl: string | null;
+  licenseName: string | null;
+  enabled: boolean;
+  trustLevel: DiscoveryTrustLevel;
+  lastRunAt: Date | null;
+  lastSuccessfulRunAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface DiscoveryRunRow {
+  id: string;
+  sourceId: string;
+  status: DiscoveryRunStatus;
+  categoryFilter: string | null;
+  startedAt: Date;
+  completedAt: Date | null;
+  discoveredCount: number;
+  normalizedCount: number;
+  duplicateCount: number;
+  rejectedCount: number;
+  errorSummary: string | null;
+  createdAt: Date;
+}
+
+interface DiscoveredCandidateRow {
+  id: string;
+  discoveryRunId: string;
+  sourceId: string;
+  providerName: string;
+  providerSlug: string;
+  providerDomain: string;
+  apiName: string;
+  apiSlug: string;
+  description: string | null;
+  documentationUrl: string | null;
+  websiteUrl: string | null;
+  baseUrl: string;
+  openApiUrl: string | null;
+  categorySuggestion: string;
+  tags: string[];
+  capabilities: string[];
+  authenticationType: AuthenticationType;
+  accessType: ProviderAccessType;
+  rateLimit: string | null;
+  freeTierLimit: string | null;
+  pricingDescription: string | null;
+  supportedRegions: string[];
+  termsUrl: string | null;
+  privacyUrl: string | null;
+  licenseName: string | null;
+  attributionRequired: boolean | null;
+  commercialUseNotes: string | null;
+  verificationStatus: CandidateVerificationStatus;
+  verificationConfidence: number;
+  reviewStatus: CandidateReviewStatus;
+  duplicateOfCandidateId: string | null;
+  duplicateOfCatalogId: string | null;
+  duplicateKind: string | null;
+  publishedCatalogEntryId: string | null;
+  reviewNotes: string | null;
+  reviewedAt: Date | null;
+  reviewedBy: string | null;
+  lastVerifiedAt: Date | null;
+  discoveredAt: Date;
+  updatedAt: Date;
+}
+
+interface DiscoveryEvidenceRow {
+  id: string;
+  candidateId: string;
+  fieldName: string;
+  extractedValue: string;
+  sourceUrl: string;
+  sourceType: DiscoverySourceType;
+  evidenceType: DiscoveryEvidenceType;
+  confidence: number;
+  retrievedAt: Date;
+}
+
+interface VerificationCheckRow {
+  id: string;
+  candidateId: string;
+  checkType: VerificationCheckType;
+  status: VerificationCheckStatus;
+  result: string;
+  sourceUrl: string | null;
+  confidence: number;
+  details: Prisma.JsonValue | null;
+  checkedAt: Date;
 }
 
 function pickSelect<T extends Record<string, unknown>>(
@@ -158,6 +368,11 @@ export function createInMemoryPrisma() {
   const apiProviders: ApiProviderRow[] = [];
   const providerCategories: ProviderCategoryRow[] = [];
   const apiCatalogEntries: ApiCatalogEntryRow[] = [];
+  const discoverySources: DiscoverySourceRow[] = [];
+  const discoveryRuns: DiscoveryRunRow[] = [];
+  const discoveredCandidates: DiscoveredCandidateRow[] = [];
+  const discoveryEvidence: DiscoveryEvidenceRow[] = [];
+  const verificationChecks: VerificationCheckRow[] = [];
 
   const nextId = (prefix: string) =>
     `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
@@ -215,6 +430,11 @@ export function createInMemoryPrisma() {
       apiProviders,
       providerCategories,
       apiCatalogEntries,
+      discoverySources,
+      discoveryRuns,
+      discoveredCandidates,
+      discoveryEvidence,
+      verificationChecks,
     },
 
     async $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R> {
@@ -906,8 +1126,58 @@ export function createInMemoryPrisma() {
           privacyUrl: args.create.privacyUrl ?? null,
           deprecationNotes: args.create.deprecationNotes ?? null,
           verificationStatus: args.create.verificationStatus ?? "UNVERIFIED",
+          openApiUrl: args.create.openApiUrl ?? null,
           sourceUrl: args.create.sourceUrl ?? null,
+          discoveryCandidateId: args.create.discoveryCandidateId ?? null,
           lastVerifiedAt: args.create.lastVerifiedAt ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        apiCatalogEntries.push(row);
+        return { ...row };
+      },
+      async create(args: {
+        data: Partial<ApiCatalogEntryRow> & {
+          name: string;
+          slug: string;
+          providerId: string;
+          categoryId: string;
+          baseUrl: string;
+        };
+      }) {
+        const now = new Date();
+        const row: ApiCatalogEntryRow = {
+          id: nextId("cat_entry"),
+          name: args.data.name,
+          slug: args.data.slug,
+          description: args.data.description ?? null,
+          providerId: args.data.providerId,
+          categoryId: args.data.categoryId,
+          baseUrl: args.data.baseUrl,
+          documentationUrl: args.data.documentationUrl ?? null,
+          accessType: args.data.accessType ?? "PUBLIC_NO_KEY",
+          authenticationType: args.data.authenticationType ?? "NONE",
+          requestMethod: args.data.requestMethod ?? null,
+          endpointPath: args.data.endpointPath ?? null,
+          status: args.data.status ?? "ACTIVE",
+          rateLimit: args.data.rateLimit ?? null,
+          freeTierLimit: args.data.freeTierLimit ?? null,
+          pricingDescription: args.data.pricingDescription ?? null,
+          supportedRegions: [...(args.data.supportedRegions ?? [])],
+          tags: [...(args.data.tags ?? [])],
+          capabilities: [...(args.data.capabilities ?? [])],
+          inputParameters: args.data.inputParameters ?? null,
+          outputFormats: [...(args.data.outputFormats ?? [])],
+          supportedOperations: [...(args.data.supportedOperations ?? [])],
+          usageRestrictions: args.data.usageRestrictions ?? null,
+          termsUrl: args.data.termsUrl ?? null,
+          privacyUrl: args.data.privacyUrl ?? null,
+          deprecationNotes: args.data.deprecationNotes ?? null,
+          verificationStatus: args.data.verificationStatus ?? "UNVERIFIED",
+          openApiUrl: args.data.openApiUrl ?? null,
+          sourceUrl: args.data.sourceUrl ?? null,
+          discoveryCandidateId: args.data.discoveryCandidateId ?? null,
+          lastVerifiedAt: args.data.lastVerifiedAt ?? null,
           createdAt: now,
           updatedAt: now,
         };
@@ -920,7 +1190,9 @@ export function createInMemoryPrisma() {
           provider?: { slug?: string };
           accessType?: ProviderAccessType;
           authenticationType?: AuthenticationType;
+          verificationStatus?: CatalogVerificationStatus;
           status?: ProviderStatus;
+          slug?: { in?: string[] };
           OR?: Array<{
             name?: { contains?: string; mode?: string };
             description?: { contains?: string; mode?: string };
@@ -933,6 +1205,7 @@ export function createInMemoryPrisma() {
         skip?: number;
         take?: number;
         orderBy?: Array<Record<string, "asc" | "desc">>;
+        select?: Record<string, unknown>;
         include?: { provider?: unknown; category?: unknown };
       }) {
         const filtered = apiCatalogEntries.filter((row) => {
@@ -940,12 +1213,19 @@ export function createInMemoryPrisma() {
           if (!where) return true;
           const prov = apiProviders.find((p) => p.id === row.providerId);
           const cat = apiCategories.find((c) => c.id === row.categoryId);
+          if (where.slug?.in && !where.slug.in.includes(row.slug)) return false;
           if (where.category?.slug && cat?.slug !== where.category.slug) return false;
           if (where.provider?.slug && prov?.slug !== where.provider.slug) return false;
           if (where.accessType && row.accessType !== where.accessType) return false;
           if (
             where.authenticationType &&
             row.authenticationType !== where.authenticationType
+          ) {
+            return false;
+          }
+          if (
+            where.verificationStatus &&
+            row.verificationStatus !== where.verificationStatus
           ) {
             return false;
           }
@@ -977,12 +1257,13 @@ export function createInMemoryPrisma() {
           const cat = apiCategories.find((c) => c.id === row.categoryId);
           return {
             ...row,
-            ...(args?.include?.provider
+            ...(args?.include?.provider || args?.select?.provider
               ? {
                   provider: {
                     id: prov?.id ?? "",
                     name: prov?.name ?? "",
                     slug: prov?.slug ?? "",
+                    baseUrl: prov?.baseUrl ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
                   },
                 }
@@ -1043,6 +1324,320 @@ export function createInMemoryPrisma() {
               }
             : {}),
         };
+      },
+    },
+
+    discoverySource: {
+      async upsert(args: {
+        where: { slug: string };
+        update: Partial<DiscoverySourceRow>;
+        create: Partial<DiscoverySourceRow> & {
+          name: string;
+          slug: string;
+          sourceType: DiscoverySourceType;
+          adapterType: string;
+          baseUrl: string;
+        };
+      }) {
+        const now = new Date();
+        const existing = discoverySources.find((s) => s.slug === args.where.slug);
+        if (existing) {
+          Object.assign(existing, args.update, { updatedAt: now });
+          return { ...existing };
+        }
+        const row: DiscoverySourceRow = {
+          id: nextId("dsrc"),
+          name: args.create.name,
+          slug: args.create.slug,
+          sourceType: args.create.sourceType,
+          adapterType: args.create.adapterType,
+          baseUrl: args.create.baseUrl,
+          documentationUrl: args.create.documentationUrl ?? null,
+          licenseName: args.create.licenseName ?? null,
+          enabled: args.create.enabled ?? true,
+          trustLevel: args.create.trustLevel ?? "UNTRUSTED",
+          lastRunAt: args.create.lastRunAt ?? null,
+          lastSuccessfulRunAt: args.create.lastSuccessfulRunAt ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        discoverySources.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: { enabled?: boolean };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+      }) {
+        const filtered = discoverySources.filter((s) =>
+          args?.where?.enabled !== undefined ? s.enabled === args.where.enabled : true
+        );
+        return sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoverySourceRow[];
+      },
+      async count(args?: { where?: { enabled?: boolean } }) {
+        return (await this.findMany({ where: args?.where })).length;
+      },
+      async findUnique(args: { where: { slug?: string; id?: string } }) {
+        const found = discoverySources.find((s) =>
+          args.where.slug ? s.slug === args.where.slug : s.id === args.where.id
+        );
+        return found ? { ...found } : null;
+      },
+      async update(args: {
+        where: { id?: string; slug?: string };
+        data: Partial<DiscoverySourceRow>;
+      }) {
+        const found = discoverySources.find((s) =>
+          args.where.id ? s.id === args.where.id : s.slug === args.where.slug
+        );
+        if (!found) throw new Error("DiscoverySource not found");
+        Object.assign(found, args.data, { updatedAt: new Date() });
+        return { ...found };
+      },
+    },
+
+    discoveryRun: {
+      async findFirst(args?: {
+        where?: { sourceId?: string; status?: DiscoveryRunStatus };
+      }) {
+        const found = discoveryRuns.find(
+          (r) =>
+            (!args?.where?.sourceId || r.sourceId === args.where.sourceId) &&
+            (!args?.where?.status || r.status === args.where.status)
+        );
+        return found ? { ...found } : null;
+      },
+      async create(args: {
+        data: {
+          sourceId: string;
+          status?: DiscoveryRunStatus;
+          categoryFilter?: string | null;
+          startedAt?: Date;
+        };
+      }) {
+        const now = new Date();
+        const row: DiscoveryRunRow = {
+          id: nextId("drun"),
+          sourceId: args.data.sourceId,
+          status: args.data.status ?? "PENDING",
+          categoryFilter: args.data.categoryFilter ?? null,
+          startedAt: args.data.startedAt ?? now,
+          completedAt: null,
+          discoveredCount: 0,
+          normalizedCount: 0,
+          duplicateCount: 0,
+          rejectedCount: 0,
+          errorSummary: null,
+          createdAt: now,
+        };
+        discoveryRuns.push(row);
+        return { ...row };
+      },
+      async update(args: { where: { id: string }; data: Partial<DiscoveryRunRow> }) {
+        const found = discoveryRuns.find((r) => r.id === args.where.id);
+        if (!found) throw new Error("DiscoveryRun not found");
+        Object.assign(found, args.data);
+        return { ...found };
+      },
+      async findMany(args?: {
+        where?: { status?: { in?: DiscoveryRunStatus[] } };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        include?: { source?: unknown };
+      }) {
+        const filtered = discoveryRuns.filter((r) =>
+          args?.where?.status?.in ? args.where.status.in.includes(r.status) : true
+        );
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoveryRunRow[];
+        const sliced = sorted.slice(0, args?.take);
+        return sliced.map((r) => ({
+          ...r,
+          ...(args?.include?.source
+            ? {
+                source: discoverySources.find((s) => s.id === r.sourceId) ?? null,
+              }
+            : {}),
+        }));
+      },
+      async count() {
+        return discoveryRuns.length;
+      },
+    },
+
+    discoveredCandidate: {
+      async create(args: { data: Partial<DiscoveredCandidateRow> & { discoveryRunId: string; sourceId: string; providerName: string; providerSlug: string; providerDomain: string; apiName: string; apiSlug: string; baseUrl: string; categorySuggestion: string } }) {
+        const now = new Date();
+        const row: DiscoveredCandidateRow = {
+          id: nextId("cand"),
+          discoveryRunId: args.data.discoveryRunId,
+          sourceId: args.data.sourceId,
+          providerName: args.data.providerName,
+          providerSlug: args.data.providerSlug,
+          providerDomain: args.data.providerDomain,
+          apiName: args.data.apiName,
+          apiSlug: args.data.apiSlug,
+          description: args.data.description ?? null,
+          documentationUrl: args.data.documentationUrl ?? null,
+          websiteUrl: args.data.websiteUrl ?? null,
+          baseUrl: args.data.baseUrl,
+          openApiUrl: args.data.openApiUrl ?? null,
+          categorySuggestion: args.data.categorySuggestion,
+          tags: [...(args.data.tags ?? [])],
+          capabilities: [...(args.data.capabilities ?? [])],
+          authenticationType: args.data.authenticationType ?? "UNKNOWN",
+          accessType: args.data.accessType ?? "UNKNOWN",
+          rateLimit: args.data.rateLimit ?? null,
+          freeTierLimit: args.data.freeTierLimit ?? null,
+          pricingDescription: args.data.pricingDescription ?? null,
+          supportedRegions: [...(args.data.supportedRegions ?? [])],
+          termsUrl: args.data.termsUrl ?? null,
+          privacyUrl: args.data.privacyUrl ?? null,
+          licenseName: args.data.licenseName ?? null,
+          attributionRequired: args.data.attributionRequired ?? null,
+          commercialUseNotes: args.data.commercialUseNotes ?? null,
+          verificationStatus: args.data.verificationStatus ?? "UNVERIFIED",
+          verificationConfidence: args.data.verificationConfidence ?? 0,
+          reviewStatus: args.data.reviewStatus ?? "PENDING",
+          duplicateOfCandidateId: args.data.duplicateOfCandidateId ?? null,
+          duplicateOfCatalogId: args.data.duplicateOfCatalogId ?? null,
+          duplicateKind: args.data.duplicateKind ?? null,
+          publishedCatalogEntryId: args.data.publishedCatalogEntryId ?? null,
+          reviewNotes: args.data.reviewNotes ?? null,
+          reviewedAt: args.data.reviewedAt ?? null,
+          reviewedBy: args.data.reviewedBy ?? null,
+          lastVerifiedAt: args.data.lastVerifiedAt ?? null,
+          discoveredAt: now,
+          updatedAt: now,
+        };
+        discoveredCandidates.push(row);
+        return { ...row };
+      },
+      async findUnique(args: {
+        where: { id: string };
+        include?: {
+          source?: boolean;
+          discoveryRun?: boolean;
+          evidence?: boolean;
+          verificationChecks?: boolean;
+        };
+      }) {
+        const row = discoveredCandidates.find((c) => c.id === args.where.id);
+        if (!row) return null;
+        return {
+          ...row,
+          ...(args.include?.source
+            ? { source: discoverySources.find((s) => s.id === row.sourceId) }
+            : {}),
+          ...(args.include?.discoveryRun
+            ? { discoveryRun: discoveryRuns.find((r) => r.id === row.discoveryRunId) }
+            : {}),
+          ...(args.include?.evidence
+            ? { evidence: discoveryEvidence.filter((e) => e.candidateId === row.id) }
+            : {}),
+          ...(args.include?.verificationChecks
+            ? {
+                verificationChecks: verificationChecks.filter(
+                  (v) => v.candidateId === row.id
+                ),
+              }
+            : {}),
+        };
+      },
+      async findMany(args?: {
+        where?: {
+          reviewStatus?:
+            | CandidateReviewStatus
+            | { in?: CandidateReviewStatus[]; notIn?: CandidateReviewStatus[] };
+          verificationStatus?:
+            | CandidateVerificationStatus
+            | { in?: CandidateVerificationStatus[] };
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        include?: { source?: unknown };
+      }) {
+        const filtered = discoveredCandidates.filter((row) => {
+          const rs = args?.where?.reviewStatus;
+          if (typeof rs === "string" && row.reviewStatus !== rs) return false;
+          if (rs && typeof rs === "object") {
+            if (rs.in && !rs.in.includes(row.reviewStatus)) return false;
+            if (rs.notIn && rs.notIn.includes(row.reviewStatus)) return false;
+          }
+          const vs = args?.where?.verificationStatus;
+          if (typeof vs === "string" && row.verificationStatus !== vs) return false;
+          if (vs && typeof vs === "object" && vs.in) {
+            if (!vs.in.includes(row.verificationStatus)) return false;
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoveredCandidateRow[];
+        return sorted.slice(0, args?.take).map((row) => ({
+          ...row,
+          ...(args?.include?.source
+            ? { source: discoverySources.find((s) => s.id === row.sourceId) }
+            : {}),
+        }));
+      },
+      async count(args?: {
+        where?: {
+          reviewStatus?:
+            | CandidateReviewStatus
+            | { in?: CandidateReviewStatus[]; notIn?: CandidateReviewStatus[] };
+          verificationStatus?: CandidateVerificationStatus;
+        };
+      }) {
+        return (await this.findMany({ where: args?.where })).length;
+      },
+      async update(args: {
+        where: { id: string };
+        data: Partial<DiscoveredCandidateRow>;
+      }) {
+        const found = discoveredCandidates.find((c) => c.id === args.where.id);
+        if (!found) throw new Error("DiscoveredCandidate not found");
+        Object.assign(found, args.data, { updatedAt: new Date() });
+        return { ...found };
+      },
+    },
+
+    discoveryEvidence: {
+      async create(args: {
+        data: Omit<DiscoveryEvidenceRow, "id" | "retrievedAt">;
+      }) {
+        const row: DiscoveryEvidenceRow = {
+          id: nextId("devid"),
+          ...args.data,
+          retrievedAt: new Date(),
+        };
+        discoveryEvidence.push(row);
+        return { ...row };
+      },
+    },
+
+    verificationCheck: {
+      async create(args: {
+        data: Omit<VerificationCheckRow, "id"> & { checkedAt?: Date };
+      }) {
+        const row: VerificationCheckRow = {
+          id: nextId("vchk"),
+          candidateId: args.data.candidateId,
+          checkType: args.data.checkType,
+          status: args.data.status,
+          result: args.data.result,
+          sourceUrl: args.data.sourceUrl ?? null,
+          confidence: args.data.confidence,
+          details: args.data.details ?? null,
+          checkedAt: args.data.checkedAt ?? new Date(),
+        };
+        verificationChecks.push(row);
+        return { ...row };
       },
     },
   };

@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
+import { seedDiscoverySources } from "../src/modules/discovery/sources/discoverySourceSeed";
 import {
   INITIAL_CATALOG_ENTRIES,
   INITIAL_CATEGORIES,
@@ -97,8 +98,9 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     const summary = await seedProviderCatalogue(prisma);
+    const sourcesSummary = await seedDiscoverySources(prisma);
     console.info(
-      `[MASTER_API Seed] Upserted ${summary.categoriesCount} categories, ${summary.providersCount} providers, and ${summary.catalogEntriesCount} catalogue entries.`
+      `[MASTER_API Seed] Upserted ${summary.categoriesCount} categories, ${summary.providersCount} providers, ${summary.catalogEntriesCount} catalogue entries, and ${sourcesSummary.sourcesCount} discovery sources.`
     );
   } finally {
     await prisma.$disconnect();

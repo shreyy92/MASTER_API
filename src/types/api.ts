@@ -26,7 +26,8 @@ export type ProviderAccessType =
   | "PUBLIC_NO_KEY"
   | "FREE_TIER"
   | "FREEMIUM"
-  | "PAID";
+  | "PAID"
+  | "UNKNOWN";
 export type ProviderStatus = "ACTIVE" | "DEGRADED" | "INACTIVE";
 export type CategoryStatus = "ACTIVE" | "INACTIVE";
 export type AuthenticationType =
@@ -35,8 +36,14 @@ export type AuthenticationType =
   | "BEARER_TOKEN"
   | "OAUTH2"
   | "BASIC"
-  | "CUSTOM_HEADER";
-export type CatalogVerificationStatus = "VERIFIED" | "UNVERIFIED" | "DEPRECATED";
+  | "CUSTOM_HEADER"
+  | "UNKNOWN";
+export type CatalogVerificationStatus =
+  | "VERIFIED"
+  | "PARTIALLY_VERIFIED"
+  | "STALE"
+  | "UNVERIFIED"
+  | "DEPRECATED";
 
 export interface BackendHealthData {
   status: "ok";
@@ -84,6 +91,7 @@ export interface ApiProviderItem {
   termsUrl: string | null;
   privacyUrl: string | null;
   verificationStatus: CatalogVerificationStatus;
+  openApiUrl?: string | null;
   sourceUrl: string | null;
   lastVerifiedAt: string | null;
   categories: Array<{
@@ -114,6 +122,7 @@ export interface CatalogEntryItem {
   supportedRegions: string[];
   tags: string[];
   verificationStatus: CatalogVerificationStatus;
+  openApiUrl?: string | null;
   sourceUrl: string | null;
   lastVerifiedAt: string | null;
   provider: {
@@ -150,6 +159,83 @@ export interface ApiProviderDetailItem extends ApiProviderItem {
 export interface PaginatedResult<T> {
   items: T[];
   pagination: PaginationMeta;
+}
+
+export interface DiscoveryStatusSnapshot {
+  catalogStats: {
+    totalApis: number;
+    verifiedApis: number;
+    staleApis: number;
+    totalProviders: number;
+    publicNoKeyApis: number;
+    freeTierApis: number;
+    freemiumApis: number;
+    paidApis: number;
+    unknownAccessApis: number;
+  };
+  discoveryStats: {
+    enabledSources: number;
+    totalRuns: number;
+    lastDiscoveryUpdate: string | null;
+    totalCandidates: number;
+    candidatesAwaitingReview: number;
+    verifiedCandidates: number;
+    duplicateCandidates: number;
+  };
+}
+
+export interface DiscoverySourceItem {
+  id: string;
+  name: string;
+  slug: string;
+  sourceType: string;
+  documentationUrl: string | null;
+  licenseName: string | null;
+  trustLevel: string;
+  lastRunAt: string | null;
+  lastSuccessfulRunAt: string | null;
+}
+
+export interface ComparisonEntryItem {
+  id: string;
+  slug: string;
+  name: string;
+  provider: {
+    id: string;
+    name: string;
+    slug: string;
+    websiteUrl: string | null;
+  };
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+  selectionPriorityRank: number;
+  selectionTierLabel: string;
+  requiresExplicitConsent: boolean;
+  accessType: ProviderAccessType;
+  authenticationType: AuthenticationType;
+  freeTierLimit: string | null;
+  rateLimit: string | null;
+  pricingDescription: string | null;
+  supportedRegions: string[];
+  verificationStatus: CatalogVerificationStatus;
+  lastVerifiedAt: string | null;
+  documentationUrl: string | null;
+  openApiUrl: string | null;
+  termsUrl: string | null;
+  usageRestrictions: string | null;
+  documentationQuality: "HIGH" | "MEDIUM" | "LIMITED";
+  capabilities: string[];
+  missingFields: string[];
+  comparisonNotes: string[];
+}
+
+export interface ProviderComparisonPayload {
+  selectionPolicy: string;
+  totalCompared: number;
+  items: ComparisonEntryItem[];
 }
 
 export interface AuthUser {

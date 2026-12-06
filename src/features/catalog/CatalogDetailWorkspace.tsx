@@ -182,6 +182,26 @@ export function CatalogDetailWorkspace({ slug }: { slug: string }) {
                       : "Not documented / Unknown"}
                   </dd>
                 </div>
+                <div className="border-b border-white/[0.06] pb-2.5">
+                  <dt className="text-[#6E6E6E]">OpenAPI Specification</dt>
+                  <dd className="mt-1">
+                    {entry.openApiUrl ? (
+                      <a
+                        href={entry.openApiUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 break-all font-mono text-[12px] text-[#2F6BFF] hover:text-white"
+                      >
+                        <span>{entry.openApiUrl}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="text-[#6E6E6E]">
+                        Not published / Unknown
+                      </span>
+                    )}
+                  </dd>
+                </div>
                 <div>
                   <dt className="text-[#6E6E6E]">Capabilities</dt>
                   <dd className="mt-1.5 flex flex-wrap gap-1.5">
@@ -229,6 +249,47 @@ export function CatalogDetailWorkspace({ slug }: { slug: string }) {
                   <dt className="text-[#6E6E6E]">Usage Restrictions</dt>
                   <dd className="mt-1">
                     <FieldValue value={entry.usageRestrictions} unknownText="None specified / Check official terms" />
+                  </dd>
+                </div>
+                <div className="border-b border-white/[0.06] pb-2.5">
+                  <dt className="text-[#6E6E6E]">Geographic Coverage</dt>
+                  <dd className="mt-1 text-white">
+                    {entry.supportedRegions.length > 0 ? (
+                      entry.supportedRegions.join(", ")
+                    ) : (
+                      <span className="text-[#6E6E6E]">
+                        Not explicitly documented / Unknown
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div className="border-b border-white/[0.06] pb-2.5">
+                  <dt className="text-[#6E6E6E]">Terms & Privacy Policies</dt>
+                  <dd className="mt-1 flex flex-wrap gap-4">
+                    {entry.termsUrl ? (
+                      <a
+                        href={entry.termsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[12.5px] text-[#2F6BFF] hover:text-white"
+                      >
+                        <span>Terms of Service</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <span className="text-[#6E6E6E]">Terms: Unknown</span>
+                    )}
+                    {entry.privacyUrl ? (
+                      <a
+                        href={entry.privacyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[12.5px] text-[#2F6BFF] hover:text-white"
+                      >
+                        <span>Privacy Policy</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : null}
                   </dd>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

@@ -25,6 +25,10 @@ const ACCESS_LABELS: Record<
     label: "Paid",
     className: "border-amber-400/25 bg-amber-400/10 text-amber-300",
   },
+  UNKNOWN: {
+    label: "Access Unknown",
+    className: "border-white/10 bg-white/[0.04] text-[#8C8C8C]",
+  },
 };
 
 const AUTH_LABELS: Record<AuthenticationType, string> = {
@@ -34,6 +38,7 @@ const AUTH_LABELS: Record<AuthenticationType, string> = {
   OAUTH2: "OAuth 2.0",
   BASIC: "Basic Auth",
   CUSTOM_HEADER: "Custom Header",
+  UNKNOWN: "Auth Unknown",
 };
 
 const VERIFICATION_STYLES: Record<
@@ -43,6 +48,14 @@ const VERIFICATION_STYLES: Record<
   VERIFIED: {
     label: "Verified",
     className: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+  },
+  PARTIALLY_VERIFIED: {
+    label: "Partially Verified",
+    className: "border-sky-400/25 bg-sky-400/10 text-sky-300",
+  },
+  STALE: {
+    label: "Stale · Re-verify",
+    className: "border-amber-400/25 bg-amber-400/10 text-amber-300",
   },
   UNVERIFIED: {
     label: "Unverified",

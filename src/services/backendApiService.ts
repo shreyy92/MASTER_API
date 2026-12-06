@@ -13,9 +13,12 @@ import type {
   CatalogEntryItem,
   CreatedApiKeyPayload,
   DatabaseHealthData,
+  DiscoverySourceItem,
+  DiscoveryStatusSnapshot,
   PaginatedResult,
   ProjectItem,
   ProviderAccessType,
+  ProviderComparisonPayload,
   ProviderStatus,
   RotatedApiKeyPayload,
 } from "@/types/api";
@@ -199,6 +202,31 @@ export async function fetchCatalogEntryBySlug(
   return apiRequest<CatalogEntryDetailItem>(
     `/catalog/${encodeURIComponent(slug)}`
   );
+}
+
+export async function fetchDiscoveryStatus(): Promise<DiscoveryStatusSnapshot> {
+  return apiRequest<DiscoveryStatusSnapshot>("/discovery/status");
+}
+
+export async function fetchDiscoverySources(): Promise<{
+  items: DiscoverySourceItem[];
+}> {
+  return apiRequest<{ items: DiscoverySourceItem[] }>("/discovery/sources");
+}
+
+export async function compareCatalogProviders(params: {
+  search?: string;
+  category?: string;
+  slugs?: string[];
+  limit?: number;
+} = {}): Promise<ProviderComparisonPayload> {
+  const qs = buildQueryString({
+    search: params.search,
+    category: params.category,
+    slugs: params.slugs?.join(","),
+    limit: params.limit,
+  });
+  return apiRequest<ProviderComparisonPayload>(`/discovery/compare${qs}`);
 }
 
 // Authentication Endpoints

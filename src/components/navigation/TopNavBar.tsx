@@ -122,9 +122,9 @@ export function TopNavBar({ onOpenMobileMenu }: TopNavBarProps) {
       </div>
 
       {/* Right: Project Selector + Notifications + Avatar / Auth */}
-      <div className="relative flex items-center gap-2 sm:gap-2.5">
+      <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         {/* Project Selector */}
-        <div className="relative">
+        <div className="relative shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -134,13 +134,13 @@ export function TopNavBar({ onOpenMobileMenu }: TopNavBarProps) {
             }}
             aria-expanded={projectMenuOpen}
             aria-label="Select project"
-            className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#1D1D1D]/75 px-3 text-[12.5px] font-medium text-white transition-colors hover:border-[#5A4CF5]/35 sm:h-9"
+            className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/[0.08] bg-[#1D1D1D]/75 px-2.5 text-[12.5px] font-medium text-white transition-colors hover:border-[#5A4CF5]/35 sm:h-9 sm:gap-2 sm:px-3"
           >
-            <span className="h-2 w-2 rounded-full bg-gradient-to-r from-[#2F6BFF] to-[#5227FF]" />
-            <span className="max-w-[110px] truncate sm:max-w-[140px]">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-gradient-to-r from-[#2F6BFF] to-[#5227FF]" />
+            <span className="max-w-[84px] truncate sm:max-w-[140px]">
               {selectedProject ? selectedProject.name : "No Project"}
             </span>
-            <ChevronDown className="h-3.5 w-3.5 text-[#8C8C8C]" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8C8C8C]" />
           </button>
 
           {projectMenuOpen ? (
@@ -299,9 +299,9 @@ export function TopNavBar({ onOpenMobileMenu }: TopNavBarProps) {
         ) : (
           <Link
             href="/login"
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2F6BFF] via-[#5A4CF5] to-[#5227FF] px-3 text-[12.5px] font-medium text-white shadow-[0_6px_18px_rgba(47,107,255,0.28)] transition-opacity hover:opacity-95 sm:h-9"
+            className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#2F6BFF] via-[#5A4CF5] to-[#5227FF] px-3 text-[12.5px] font-medium text-white shadow-[0_6px_18px_rgba(47,107,255,0.28)] transition-opacity hover:opacity-95 sm:h-9"
           >
-            <LogIn className="h-3.5 w-3.5" />
+            <LogIn className="h-3.5 w-3.5 shrink-0" />
             <span>Sign in</span>
           </Link>
         )}

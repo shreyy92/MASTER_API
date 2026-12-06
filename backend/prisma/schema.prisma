@@ -12,6 +12,7 @@ enum ProviderAccessType {
   FREE_TIER
   FREEMIUM
   PAID
+  UNKNOWN
 }
 
 enum ProviderStatus {
@@ -32,12 +33,83 @@ enum AuthenticationType {
   OAUTH2
   BASIC
   CUSTOM_HEADER
+  UNKNOWN
 }
 
 enum CatalogVerificationStatus {
   VERIFIED
+  PARTIALLY_VERIFIED
+  STALE
   UNVERIFIED
   DEPRECATED
+}
+
+enum DiscoverySourceType {
+  API_REGISTRY
+  OPENAPI_DIRECTORY
+  OFFICIAL_DOCUMENTATION
+  GITHUB_REPOSITORY
+  CURATED_DATASET
+  MANUAL_SUBMISSION
+}
+
+enum DiscoveryTrustLevel {
+  HIGH
+  MEDIUM
+  LOW
+  UNTRUSTED
+}
+
+enum DiscoveryRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum CandidateReviewStatus {
+  PENDING
+  NEEDS_REVIEW
+  APPROVED
+  REJECTED
+  DUPLICATE
+}
+
+enum CandidateVerificationStatus {
+  UNVERIFIED
+  PARTIALLY_VERIFIED
+  VERIFIED
+  STALE
+  FAILED
+}
+
+enum DiscoveryEvidenceType {
+  DIRECTORY_LISTING
+  OPENAPI_SPEC
+  DOCUMENTATION_PAGE
+  HOMEPAGE
+  TERMS_PAGE
+  PRICING_PAGE
+  MANUAL
+}
+
+enum VerificationCheckType {
+  PROVIDER_WEBSITE
+  DOCUMENTATION_REACHABILITY
+  OPENAPI_SPECIFICATION
+  AUTHENTICATION_ANALYSIS
+  ACCESS_PRICING
+  COVERAGE_ANALYSIS
+  TERMS_ANALYSIS
+}
+
+enum VerificationCheckStatus {
+  PASS
+  WARN
+  FAIL
+  UNKNOWN
+  SKIPPED
 }
 
 enum ApiKeyStatus {
@@ -203,17 +275,143 @@ model ApiCatalogEntry {
   termsUrl            String?
   privacyUrl          String?
   deprecationNotes    String?
-  verificationStatus  CatalogVerificationStatus @default(UNVERIFIED)
-  sourceUrl           String?
-  lastVerifiedAt      DateTime?
-  createdAt           DateTime                  @default(now())
-  updatedAt           DateTime                  @updatedAt
-  provider            ApiProvider               @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  category            ApiCategory               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  verificationStatus   CatalogVerificationStatus @default(UNVERIFIED)
+  openApiUrl           String?
+  sourceUrl            String?
+  discoveryCandidateId String?                   @unique
+  lastVerifiedAt       DateTime?
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  provider             ApiProvider               @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  category             ApiCategory               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   @@index([providerId])
   @@index([categoryId])
   @@index([accessType, status])
   @@index([authenticationType])
   @@index([verificationStatus])
+}
+
+model DiscoverySource {
+  id                  String              @id @default(cuid())
+  name                String
+  slug                String              @unique
+  sourceType          DiscoverySourceType
+  adapterType         String
+  baseUrl             String
+  documentationUrl    String?
+  licenseName         String?
+  enabled             Boolean             @default(true)
+  trustLevel          DiscoveryTrustLevel @default(UNTRUSTED)
+  lastRunAt           DateTime?
+  lastSuccessfulRunAt DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  runs                DiscoveryRun[]
+  candidates          DiscoveredCandidate[]
+
+  @@index([enabled, sourceType])
+}
+
+model DiscoveryRun {
+  id              String                @id @default(cuid())
+  sourceId        String
+  status          DiscoveryRunStatus    @default(PENDING)
+  categoryFilter  String?
+  startedAt       DateTime              @default(now())
+  completedAt     DateTime?
+  discoveredCount Int                   @default(0)
+  normalizedCount Int                   @default(0)
+  duplicateCount  Int                   @default(0)
+  rejectedCount   Int                   @default(0)
+  errorSummary    String?
+  createdAt       DateTime              @default(now())
+  source          DiscoverySource       @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  candidates      DiscoveredCandidate[]
+
+  @@index([sourceId, status])
+  @@index([startedAt])
+}
+
+model DiscoveredCandidate {
+  id                       String                      @id @default(cuid())
+  discoveryRunId           String
+  sourceId                 String
+  providerName             String
+  providerSlug             String
+  providerDomain           String
+  apiName                  String
+  apiSlug                  String
+  description              String?
+  documentationUrl         String?
+  websiteUrl               String?
+  baseUrl                  String
+  openApiUrl               String?
+  categorySuggestion       String
+  tags                     String[]                    @default([])
+  capabilities             String[]                    @default([])
+  authenticationType       AuthenticationType          @default(UNKNOWN)
+  accessType               ProviderAccessType          @default(UNKNOWN)
+  rateLimit                String?
+  freeTierLimit            String?
+  pricingDescription       String?
+  supportedRegions         String[]                    @default([])
+  termsUrl                 String?
+  privacyUrl               String?
+  licenseName              String?
+  attributionRequired      Boolean?
+  commercialUseNotes       String?
+  verificationStatus       CandidateVerificationStatus @default(UNVERIFIED)
+  verificationConfidence   Float                       @default(0)
+  reviewStatus             CandidateReviewStatus       @default(PENDING)
+  duplicateOfCandidateId   String?
+  duplicateOfCatalogId     String?
+  duplicateKind            String?
+  publishedCatalogEntryId  String?
+  reviewNotes              String?
+  reviewedAt               DateTime?
+  reviewedBy               String?
+  lastVerifiedAt           DateTime?
+  discoveredAt             DateTime                    @default(now())
+  updatedAt                DateTime                    @updatedAt
+  discoveryRun             DiscoveryRun                @relation(fields: [discoveryRunId], references: [id], onDelete: Cascade)
+  source                   DiscoverySource             @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  evidence                 DiscoveryEvidence[]
+  verificationChecks       VerificationCheck[]
+
+  @@index([reviewStatus, verificationStatus])
+  @@index([providerDomain])
+  @@index([documentationUrl])
+  @@index([openApiUrl])
+  @@index([discoveryRunId])
+}
+
+model DiscoveryEvidence {
+  id             String                @id @default(cuid())
+  candidateId    String
+  fieldName      String
+  extractedValue String
+  sourceUrl      String
+  sourceType     DiscoverySourceType
+  evidenceType   DiscoveryEvidenceType
+  confidence     Float                 @default(0.5)
+  retrievedAt    DateTime              @default(now())
+  candidate      DiscoveredCandidate   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, fieldName])
+}
+
+model VerificationCheck {
+  id          String                  @id @default(cuid())
+  candidateId String
+  checkType   VerificationCheckType
+  status      VerificationCheckStatus
+  result      String
+  sourceUrl   String?
+  confidence  Float                   @default(0)
+  details     Json?
+  checkedAt   DateTime                @default(now())
+  candidate   DiscoveredCandidate     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, checkType])
 }

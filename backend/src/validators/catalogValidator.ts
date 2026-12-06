@@ -13,7 +13,7 @@ export const listCatalogQuerySchema = z.object({
   category: z.string().trim().max(80).optional(),
   provider: z.string().trim().max(80).optional(),
   accessType: z
-    .enum(["PUBLIC_NO_KEY", "FREE_TIER", "FREEMIUM", "PAID"])
+    .enum(["PUBLIC_NO_KEY", "FREE_TIER", "FREEMIUM", "PAID", "UNKNOWN"])
     .optional(),
   authenticationType: z
     .enum([
@@ -23,6 +23,7 @@ export const listCatalogQuerySchema = z.object({
       "OAUTH2",
       "BASIC",
       "CUSTOM_HEADER",
+      "UNKNOWN",
     ])
     .optional(),
   status: z.enum(["ACTIVE", "DEGRADED", "INACTIVE"]).optional(),

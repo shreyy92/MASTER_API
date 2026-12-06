@@ -29,6 +29,7 @@ export interface CatalogEntrySummary {
   supportedRegions: string[];
   tags: string[];
   verificationStatus: CatalogVerificationStatus;
+  openApiUrl: string | null;
   sourceUrl: string | null;
   lastVerifiedAt: Date | null;
   provider: {
@@ -82,6 +83,7 @@ export function createCatalogService(db: PrismaClient = defaultPrisma) {
     supportedRegions: string[];
     tags: string[];
     verificationStatus: CatalogVerificationStatus;
+    openApiUrl?: string | null;
     sourceUrl: string | null;
     lastVerifiedAt: Date | null;
     createdAt: Date;
@@ -117,6 +119,7 @@ export function createCatalogService(db: PrismaClient = defaultPrisma) {
       supportedRegions: row.supportedRegions,
       tags: row.tags,
       verificationStatus: row.verificationStatus,
+      openApiUrl: row.openApiUrl ?? null,
       sourceUrl: row.sourceUrl,
       lastVerifiedAt: row.lastVerifiedAt,
       provider: row.provider,

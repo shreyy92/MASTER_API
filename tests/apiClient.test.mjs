@@ -118,6 +118,20 @@ test("Frontend backendApiService formats Step 5 catalogue, category, and provide
     assert.ok(requestedUrls[6].startsWith("/api/v1/catalog?"));
     assert.ok(requestedUrls[7].startsWith("/api/v1/catalog/search?search=currency"));
     assert.equal(requestedUrls[8], "/api/v1/catalog/open-meteo-weather-forecast");
+
+    await svc.fetchDiscoveryStatus();
+    await svc.fetchDiscoverySources();
+    await svc.compareCatalogProviders({
+      search: "weather",
+      category: "weather-climate",
+      limit: 8,
+    });
+
+    assert.equal(requestedUrls[9], "/api/v1/discovery/status");
+    assert.equal(requestedUrls[10], "/api/v1/discovery/sources");
+    assert.ok(requestedUrls[11].startsWith("/api/v1/discovery/compare?"));
+    assert.ok(requestedUrls[11].includes("category=weather-climate"));
+    assert.ok(requestedUrls[11].includes("search=weather"));
   } finally {
     server.close();
   }
