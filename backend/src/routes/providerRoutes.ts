@@ -1,11 +1,34 @@
+import type { PrismaClient } from "@prisma/client";
 import { Router } from "express";
 
-import { handleListProviders } from "../controllers/providerController";
-import { validateQuery } from "../middleware/validateRequest";
-import { listProvidersQuerySchema } from "../validators/providerValidator";
+import { createProviderController } from "../controllers/providerController";
+import { validateParams, validateQuery } from "../middleware/validateRequest";
+import { createProviderService } from "../services/providerService";
+import { listCatalogQuerySchema } from "../validators/catalogValidator";
+import {
+  listProvidersQuerySchema,
+  providerSlugParamSchema,
+} from "../validators/providerValidator";
 
-const router = Router();
+export function createProviderRouter(db?: PrismaClient): Router {
+  const router = Router();
+  const providerService = createProviderService(db);
+  const controller = createProviderController(providerService);
 
-router.get("/", validateQuery(listProvidersQuerySchema), handleListProviders);
+  router.get("/", validateQuery(listProvidersQuerySchema), controller.list);
+  router.get(
+    "/:slug",
+    validateParams(providerSlugParamSchema),
+    controller.getBySlug
+  );
+  router.get(
+    "/:slug/apis",
+    validateParams(providerSlugParamSchema),
+    validateQuery(listCatalogQuerySchema),
+    controller.listApis
+  );
 
-export default router;
+  return router;
+}
+
+export default createProviderRouter();

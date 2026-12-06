@@ -47,7 +47,15 @@ export function TopNavBar({ onOpenMobileMenu }: TopNavBarProps) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
 
-  const currentBreadcrumb = ROUTE_BREADCRUMBS[pathname] ?? "Workspace";
+  const currentBreadcrumb =
+    ROUTE_BREADCRUMBS[pathname] ??
+    (pathname.startsWith("/categories/")
+      ? `Categories / ${pathname.replace("/categories/", "")}`
+      : pathname.startsWith("/providers/")
+        ? `Providers / ${pathname.replace("/providers/", "")}`
+        : pathname.startsWith("/catalog/")
+          ? `Catalogue / ${pathname.replace("/catalog/", "")}`
+          : "Workspace");
   const selectedProject =
     projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null;
 

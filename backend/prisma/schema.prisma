@@ -10,6 +10,7 @@ datasource db {
 enum ProviderAccessType {
   PUBLIC_NO_KEY
   FREE_TIER
+  FREEMIUM
   PAID
 }
 
@@ -17,6 +18,26 @@ enum ProviderStatus {
   ACTIVE
   DEGRADED
   INACTIVE
+}
+
+enum CategoryStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AuthenticationType {
+  NONE
+  API_KEY
+  BEARER_TOKEN
+  OAUTH2
+  BASIC
+  CUSTOM_HEADER
+}
+
+enum CatalogVerificationStatus {
+  VERIFIED
+  UNVERIFIED
+  DEPRECATED
 }
 
 enum ApiKeyStatus {
@@ -102,29 +123,46 @@ model ApiKey {
 }
 
 model ApiProvider {
-  id               String             @id @default(cuid())
-  name             String
-  slug             String             @unique
-  description      String?
-  baseUrl          String
-  documentationUrl String?
-  accessType       ProviderAccessType @default(PUBLIC_NO_KEY)
-  status           ProviderStatus     @default(ACTIVE)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  categories       ProviderCategory[]
+  id                 String                    @id @default(cuid())
+  name               String
+  slug               String                    @unique
+  description        String?
+  websiteUrl         String?
+  baseUrl            String
+  documentationUrl   String?
+  logoUrl            String?
+  accessType         ProviderAccessType        @default(PUBLIC_NO_KEY)
+  authenticationType AuthenticationType        @default(NONE)
+  status             ProviderStatus            @default(ACTIVE)
+  supportedRegions   String[]                  @default([])
+  termsUrl           String?
+  privacyUrl         String?
+  verificationStatus CatalogVerificationStatus @default(UNVERIFIED)
+  sourceUrl          String?
+  lastVerifiedAt     DateTime?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  categories         ProviderCategory[]
+  catalogEntries     ApiCatalogEntry[]
 
   @@index([accessType, status])
+  @@index([verificationStatus])
 }
 
 model ApiCategory {
-  id          String             @id @default(cuid())
-  name        String
-  slug        String             @unique
-  description String?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-  providers   ProviderCategory[]
+  id             String             @id @default(cuid())
+  name           String
+  slug           String             @unique
+  description    String?
+  icon           String             @default("layers")
+  displayOrder   Int                @default(0)
+  status         CategoryStatus     @default(ACTIVE)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  providers      ProviderCategory[]
+  catalogEntries ApiCatalogEntry[]
+
+  @@index([status, displayOrder])
 }
 
 model ProviderCategory {
@@ -136,4 +174,46 @@ model ProviderCategory {
 
   @@id([providerId, categoryId])
   @@index([categoryId])
+}
+
+model ApiCatalogEntry {
+  id                  String                    @id @default(cuid())
+  name                String
+  slug                String                    @unique
+  description         String?
+  providerId          String
+  categoryId          String
+  baseUrl             String
+  documentationUrl    String?
+  accessType          ProviderAccessType        @default(PUBLIC_NO_KEY)
+  authenticationType  AuthenticationType        @default(NONE)
+  requestMethod       String?
+  endpointPath        String?
+  status              ProviderStatus            @default(ACTIVE)
+  rateLimit           String?
+  freeTierLimit       String?
+  pricingDescription  String?
+  supportedRegions    String[]                  @default([])
+  tags                String[]                  @default([])
+  capabilities        String[]                  @default([])
+  inputParameters     Json?
+  outputFormats       String[]                  @default([])
+  supportedOperations String[]                  @default([])
+  usageRestrictions   String?
+  termsUrl            String?
+  privacyUrl          String?
+  deprecationNotes    String?
+  verificationStatus  CatalogVerificationStatus @default(UNVERIFIED)
+  sourceUrl           String?
+  lastVerifiedAt      DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  provider            ApiProvider               @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  category            ApiCategory               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([providerId])
+  @@index([categoryId])
+  @@index([accessType, status])
+  @@index([authenticationType])
+  @@index([verificationStatus])
 }

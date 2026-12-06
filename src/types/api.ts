@@ -22,8 +22,21 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
-export type ProviderAccessType = "PUBLIC_NO_KEY" | "FREE_TIER" | "PAID";
+export type ProviderAccessType =
+  | "PUBLIC_NO_KEY"
+  | "FREE_TIER"
+  | "FREEMIUM"
+  | "PAID";
 export type ProviderStatus = "ACTIVE" | "DEGRADED" | "INACTIVE";
+export type CategoryStatus = "ACTIVE" | "INACTIVE";
+export type AuthenticationType =
+  | "NONE"
+  | "API_KEY"
+  | "BEARER_TOKEN"
+  | "OAUTH2"
+  | "BASIC"
+  | "CUSTOM_HEADER";
+export type CatalogVerificationStatus = "VERIFIED" | "UNVERIFIED" | "DEPRECATED";
 
 export interface BackendHealthData {
   status: "ok";
@@ -46,7 +59,11 @@ export interface ApiCategoryItem {
   name: string;
   slug: string;
   description: string | null;
+  icon: string;
+  displayOrder: number;
+  status: CategoryStatus;
   providerCount: number;
+  apiCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,17 +73,78 @@ export interface ApiProviderItem {
   name: string;
   slug: string;
   description: string | null;
+  websiteUrl: string | null;
   baseUrl: string;
   documentationUrl: string | null;
+  logoUrl: string | null;
   accessType: ProviderAccessType;
+  authenticationType: AuthenticationType;
   status: ProviderStatus;
+  supportedRegions: string[];
+  termsUrl: string | null;
+  privacyUrl: string | null;
+  verificationStatus: CatalogVerificationStatus;
+  sourceUrl: string | null;
+  lastVerifiedAt: string | null;
   categories: Array<{
     id: string;
     name: string;
     slug: string;
   }>;
+  apiCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CatalogEntryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  baseUrl: string;
+  documentationUrl: string | null;
+  accessType: ProviderAccessType;
+  authenticationType: AuthenticationType;
+  requestMethod: string | null;
+  endpointPath: string | null;
+  status: ProviderStatus;
+  rateLimit: string | null;
+  freeTierLimit: string | null;
+  pricingDescription: string | null;
+  supportedRegions: string[];
+  tags: string[];
+  verificationStatus: CatalogVerificationStatus;
+  sourceUrl: string | null;
+  lastVerifiedAt: string | null;
+  provider: {
+    id: string;
+    name: string;
+    slug: string;
+    websiteUrl: string | null;
+  };
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CatalogEntryDetailItem extends CatalogEntryItem {
+  capabilities: string[];
+  inputParameters: Record<string, unknown> | null;
+  outputFormats: string[];
+  supportedOperations: string[];
+  usageRestrictions: string | null;
+  termsUrl: string | null;
+  privacyUrl: string | null;
+  deprecationNotes: string | null;
+}
+
+export interface ApiProviderDetailItem extends ApiProviderItem {
+  apis: CatalogEntryItem[];
 }
 
 export interface PaginatedResult<T> {

@@ -4,9 +4,13 @@ import type {
   ApiKeyMetadata,
   ApiKeyScope,
   ApiKeyStatus,
+  ApiProviderDetailItem,
   ApiProviderItem,
+  AuthenticationType,
   AuthUser,
   BackendHealthData,
+  CatalogEntryDetailItem,
+  CatalogEntryItem,
   CreatedApiKeyPayload,
   DatabaseHealthData,
   PaginatedResult,
@@ -26,9 +30,25 @@ export interface ListProvidersParams {
   page?: number;
   limit?: number;
   search?: string;
-  categorySlug?: string;
+  category?: string;
   accessType?: ProviderAccessType;
+  authenticationType?: AuthenticationType;
   status?: ProviderStatus;
+  sortBy?: "accessType" | "name" | "createdAt";
+  sortOrder?: "asc" | "desc";
+}
+
+export interface ListCatalogParams {
+  category?: string;
+  provider?: string;
+  accessType?: ProviderAccessType;
+  authenticationType?: AuthenticationType;
+  status?: ProviderStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: "accessType" | "name" | "lastVerifiedAt" | "createdAt";
+  sortOrder?: "asc" | "desc";
 }
 
 function buildQueryString(
@@ -44,7 +64,7 @@ function buildQueryString(
   return encoded ? `?${encoded}` : "";
 }
 
-// Health & Discovery Foundation
+// Health & Registry / Catalogue Endpoints
 export async function getBackendHealth(): Promise<BackendHealthData> {
   return apiRequest<BackendHealthData>("/health");
 }
@@ -64,6 +84,34 @@ export async function fetchApiCategories(
   return apiRequest<PaginatedResult<ApiCategoryItem>>(`/categories${qs}`);
 }
 
+export async function fetchCategoryBySlug(
+  slug: string
+): Promise<ApiCategoryItem> {
+  return apiRequest<ApiCategoryItem>(
+    `/categories/${encodeURIComponent(slug)}`
+  );
+}
+
+export async function fetchCategoryApis(
+  slug: string,
+  params: ListCatalogParams = {}
+): Promise<PaginatedResult<CatalogEntryItem>> {
+  const qs = buildQueryString({
+    provider: params.provider,
+    accessType: params.accessType,
+    authenticationType: params.authenticationType,
+    status: params.status,
+    search: params.search,
+    page: params.page,
+    limit: params.limit,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
+  });
+  return apiRequest<PaginatedResult<CatalogEntryItem>>(
+    `/categories/${encodeURIComponent(slug)}/apis${qs}`
+  );
+}
+
 export async function fetchApiProviders(
   params: ListProvidersParams = {}
 ): Promise<PaginatedResult<ApiProviderItem>> {
@@ -71,11 +119,86 @@ export async function fetchApiProviders(
     page: params.page,
     limit: params.limit,
     search: params.search,
-    categorySlug: params.categorySlug,
+    category: params.category,
     accessType: params.accessType,
+    authenticationType: params.authenticationType,
     status: params.status,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
   });
   return apiRequest<PaginatedResult<ApiProviderItem>>(`/providers${qs}`);
+}
+
+export async function fetchProviderBySlug(
+  slug: string
+): Promise<ApiProviderDetailItem> {
+  return apiRequest<ApiProviderDetailItem>(
+    `/providers/${encodeURIComponent(slug)}`
+  );
+}
+
+export async function fetchProviderApis(
+  slug: string,
+  params: ListCatalogParams = {}
+): Promise<PaginatedResult<CatalogEntryItem>> {
+  const qs = buildQueryString({
+    category: params.category,
+    accessType: params.accessType,
+    authenticationType: params.authenticationType,
+    status: params.status,
+    search: params.search,
+    page: params.page,
+    limit: params.limit,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
+  });
+  return apiRequest<PaginatedResult<CatalogEntryItem>>(
+    `/providers/${encodeURIComponent(slug)}/apis${qs}`
+  );
+}
+
+export async function fetchCatalogEntries(
+  params: ListCatalogParams = {}
+): Promise<PaginatedResult<CatalogEntryItem>> {
+  const qs = buildQueryString({
+    category: params.category,
+    provider: params.provider,
+    accessType: params.accessType,
+    authenticationType: params.authenticationType,
+    status: params.status,
+    search: params.search,
+    page: params.page,
+    limit: params.limit,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
+  });
+  return apiRequest<PaginatedResult<CatalogEntryItem>>(`/catalog${qs}`);
+}
+
+export async function searchCatalogEntries(
+  params: ListCatalogParams = {}
+): Promise<PaginatedResult<CatalogEntryItem>> {
+  const qs = buildQueryString({
+    category: params.category,
+    provider: params.provider,
+    accessType: params.accessType,
+    authenticationType: params.authenticationType,
+    status: params.status,
+    search: params.search,
+    page: params.page,
+    limit: params.limit,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
+  });
+  return apiRequest<PaginatedResult<CatalogEntryItem>>(`/catalog/search${qs}`);
+}
+
+export async function fetchCatalogEntryBySlug(
+  slug: string
+): Promise<CatalogEntryDetailItem> {
+  return apiRequest<CatalogEntryDetailItem>(
+    `/catalog/${encodeURIComponent(slug)}`
+  );
 }
 
 // Authentication Endpoints

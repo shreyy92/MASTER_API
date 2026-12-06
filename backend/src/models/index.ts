@@ -1,8 +1,12 @@
 export type {
+  ApiCatalogEntry,
   ApiCategory,
   ApiKey,
   ApiKeyStatus,
   ApiProvider,
+  AuthenticationType,
+  CatalogVerificationStatus,
+  CategoryStatus,
   PasswordResetToken,
   Project,
   ProviderAccessType,

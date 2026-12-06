@@ -68,3 +68,57 @@ test("Frontend apiClient attaches CSRF token, parses standardized errors, and se
     server.close();
   }
 });
+
+test("Frontend backendApiService formats Step 5 catalogue, category, and provider URLs", async () => {
+  const requestedUrls = [];
+
+  const server = http.createServer((req, res) => {
+    requestedUrls.push(req.url ?? "");
+    res.setHeader("Content-Type", "application/json");
+    res.statusCode = 200;
+    res.end(
+      JSON.stringify({
+        success: true,
+        data: req.url?.includes("/categories/weather-climate")
+          ? { id: "cat_1", name: "Weather & Climate", slug: "weather-climate" }
+          : {
+              items: [],
+              pagination: { page: 1, limit: 24, total: 0, totalPages: 0 },
+            },
+      })
+    );
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  process.env.NEXT_PUBLIC_API_BASE_URL = `http://127.0.0.1:${addr.port}/api/v1`;
+
+  try {
+    const svc = await import("../src/services/backendApiService.ts");
+
+    await svc.fetchApiCategories({ page: 1, limit: 20, search: "weather" });
+    await svc.fetchCategoryBySlug("weather-climate");
+    await svc.fetchCategoryApis("weather-climate", { accessType: "PUBLIC_NO_KEY" });
+    await svc.fetchApiProviders({ category: "weather-climate", accessType: "PUBLIC_NO_KEY", page: 2, limit: 10 });
+    await svc.fetchProviderBySlug("open-meteo");
+    await svc.fetchProviderApis("open-meteo", { sortBy: "name", sortOrder: "asc" });
+    await svc.fetchCatalogEntries({ search: "forecast", authenticationType: "NONE", page: 1, limit: 24 });
+    await svc.searchCatalogEntries({ search: "currency" });
+    await svc.fetchCatalogEntryBySlug("open-meteo-weather-forecast");
+
+    assert.ok(requestedUrls[0].startsWith("/api/v1/categories?"));
+    assert.ok(requestedUrls[0].includes("search=weather"));
+    assert.equal(requestedUrls[1], "/api/v1/categories/weather-climate");
+    assert.ok(requestedUrls[2].startsWith("/api/v1/categories/weather-climate/apis?"));
+    assert.ok(requestedUrls[2].includes("accessType=PUBLIC_NO_KEY"));
+    assert.ok(requestedUrls[3].includes("category=weather-climate"));
+    assert.equal(requestedUrls[4], "/api/v1/providers/open-meteo");
+    assert.ok(requestedUrls[5].startsWith("/api/v1/providers/open-meteo/apis?"));
+    assert.ok(requestedUrls[6].startsWith("/api/v1/catalog?"));
+    assert.ok(requestedUrls[7].startsWith("/api/v1/catalog/search?search=currency"));
+    assert.equal(requestedUrls[8], "/api/v1/catalog/open-meteo-weather-forecast");
+  } finally {
+    server.close();
+  }
+});

@@ -1,12 +1,5 @@
-import { ExploreApisSection } from "@/features/dashboard/ExploreApisSection";
-import { getDashboardPreviewSnapshot } from "@/services/sampleDashboardService";
+import { CategoriesWorkspace } from "@/features/categories/CategoriesWorkspace";
 
 export default function CategoriesPage() {
-  const snapshot = getDashboardPreviewSnapshot();
-
-  return (
-    <div className="space-y-6">
-      <ExploreApisSection categories={snapshot.categories} />
-    </div>
-  );
+  return <CategoriesWorkspace />;
 }
