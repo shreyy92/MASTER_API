@@ -10,6 +10,7 @@ import { notFoundHandler } from "./middleware/notFoundHandler";
 import { requestLogger } from "./middleware/requestLogger";
 import type { SafeFetchOptions } from "./modules/discovery/types/discoveryTypes";
 import type { SecretResolver } from "./modules/execution/providers/providerConfigService";
+import type { CircuitBreakerConfig } from "./modules/routing/health/providerHealthService";
 import { createV1Router } from "./routes";
 import { ApiError } from "./utils/ApiError";
 
@@ -20,6 +21,7 @@ export interface CreateAppOptions {
   executeLimiter?: RequestHandler;
   secretResolver?: SecretResolver;
   safeFetchOptions?: SafeFetchOptions;
+  circuitBreakerConfig?: Partial<CircuitBreakerConfig>;
   disableRequestLog?: boolean;
 }
 
@@ -67,6 +69,7 @@ export function createApp(options: CreateAppOptions = {}) {
       executeLimiter: options.executeLimiter,
       secretResolver: options.secretResolver,
       safeFetchOptions: options.safeFetchOptions,
+      circuitBreakerConfig: options.circuitBreakerConfig,
     })
   );
 

@@ -363,7 +363,173 @@ export interface ProjectItem {
 }
 
 export type ApiKeyStatus = "ACTIVE" | "REVOKED" | "EXPIRED";
-export type ApiKeyScope = "api:read" | "api:execute" | "usage:read";
+export type ApiKeyScope = "api:read" | "api:execute" | "api:route" | "usage:read";
+
+export type RoutingStrategy =
+  | "LOWEST_COST"
+  | "HIGHEST_RELIABILITY"
+  | "LOWEST_LATENCY"
+  | "BALANCED"
+  | "USER_PREFERRED";
+
+export type ProviderHealthState = "HEALTHY" | "DEGRADED" | "UNAVAILABLE" | "UNKNOWN";
+export type CircuitBreakerState = "CLOSED" | "OPEN" | "HALF_OPEN";
+export type CostClassification =
+  | "NO_COST"
+  | "WITHIN_FREE_QUOTA"
+  | "APPROACHING_QUOTA"
+  | "POTENTIAL_OVERAGE"
+  | "PAID_REQUIRED"
+  | "UNKNOWN";
+
+export interface RoutingCapabilityItem {
+  capability: string;
+  description: string;
+  idempotent: boolean;
+  outputContract: string[];
+  parameters: ExecutionParameterSpec[];
+  compatibleProviders: Array<{
+    catalogSlug: string;
+    providerSlug: string;
+    providerName: string;
+    operation: string;
+    accessType: ProviderAccessType;
+    verificationStatus: CatalogVerificationStatus;
+    credentialsConfigured: boolean;
+  }>;
+}
+
+export interface ProviderHealthOverviewItem {
+  providerId: string;
+  providerSlug: string;
+  providerName: string;
+  accessType: ProviderAccessType;
+  verificationStatus: CatalogVerificationStatus;
+  healthState: ProviderHealthState;
+  circuitBreakerState: CircuitBreakerState;
+  totalObservations: number;
+  successCount: number;
+  failureCount: number;
+  timeoutCount: number;
+  rateLimitCount: number;
+  authFailureCount: number;
+  successRate: number | null;
+  averageLatencyMs: number | null;
+  recentLatencyMs: number | null;
+  consecutiveFailures: number;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  quota: {
+    documentedQuotaAmount: number | null;
+    quotaPeriod: "MINUTE" | "DAY" | "MONTH" | "UNKNOWN";
+    internalObservedUsage: number;
+    remainingEstimatedQuota: number | null;
+    utilizationRatio: number | null;
+    quotaSource: string | null;
+    verificationTimestamp: string | null;
+    certainty:
+      | "OFFICIAL_DOCUMENTED"
+      | "INTERNAL_ESTIMATE"
+      | "PROVIDER_REPORTED"
+      | "UNKNOWN_QUOTA";
+  };
+}
+
+export interface RouteSuccessEnvelope {
+  success: true;
+  data: Record<string, unknown>;
+  raw?: unknown;
+  meta: {
+    requestId: string;
+    capability: string;
+    selectedProvider: string;
+    catalogSlug: string;
+    operation: string;
+    strategy: RoutingStrategy;
+    fallbackUsed: boolean;
+    attemptCount: number;
+    accessType: ProviderAccessType;
+    costClassification: CostClassification;
+    executedAt: string;
+    durationMs: number;
+    cached: boolean;
+  };
+  routing: {
+    reason: string;
+    alternativesConsidered: number;
+    alternatives: Array<{
+      providerSlug: string;
+      catalogSlug: string;
+      accessType: ProviderAccessType;
+      eligible: boolean;
+      totalScore: number | null;
+      healthState: ProviderHealthState;
+      costClassification: CostClassification;
+      reason: string;
+    }>;
+    attempts: Array<{
+      attemptNumber: number;
+      provider: string;
+      catalogSlug: string;
+      status: string;
+      durationMs: number;
+      errorCode: string | null;
+    }>;
+  };
+  error: null;
+}
+
+export interface RoutingAnalyticsPayload {
+  totals: {
+    totalRoutedRequests: number;
+    successfulRoutedRequests: number;
+    failedRoutedRequests: number;
+    fallbackCount: number;
+    averageRoutingDurationMs: number;
+  };
+  mostSelectedProviders: Array<{
+    providerSlug: string;
+    providerName: string;
+    count: number;
+  }>;
+  providerFailureRates: Array<{
+    providerSlug: string;
+    providerName: string;
+    totalAttempts: number;
+    failedAttempts: number;
+    failureRate: number;
+  }>;
+  strategyDistribution: Array<{ strategy: string; count: number }>;
+  accessTierDistribution: Array<{ accessType: string; count: number }>;
+  recentRoutedRequests: Array<{
+    id: string;
+    requestId: string;
+    capability: string;
+    strategy: RoutingStrategy;
+    selectedProvider: string | null;
+    selectedProviderName: string | null;
+    selectedCatalogSlug: string | null;
+    projectName: string;
+    status: string;
+    fallbackUsed: boolean;
+    attemptCount: number;
+    totalDurationMs: number;
+    errorCode: string | null;
+    selectionReason: string | null;
+    executedAt: string;
+    attempts: Array<{
+      attemptNumber: number;
+      providerSlug: string;
+      status: string;
+      httpStatus: number;
+      durationMs: number;
+      errorCode: string | null;
+      accessType: ProviderAccessType;
+      costClassification: CostClassification;
+      circuitBreakerState: CircuitBreakerState;
+    }>;
+  }>;
+}
 
 export interface ApiKeyMetadata {
   id: string;

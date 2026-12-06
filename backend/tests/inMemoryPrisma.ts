@@ -6,6 +6,8 @@ import type {
   CandidateVerificationStatus,
   CatalogVerificationStatus,
   CategoryStatus,
+  CircuitBreakerState,
+  CostClassification,
   DiscoveryEvidenceType,
   DiscoveryRunStatus,
   DiscoverySourceType,
@@ -15,6 +17,8 @@ import type {
   PrismaClient,
   ProviderAccessType,
   ProviderStatus,
+  RoutingStatus,
+  RoutingStrategy,
   VerificationCheckStatus,
   VerificationCheckType,
 } from "@prisma/client";
@@ -225,6 +229,41 @@ interface ApiExecutionRow {
   executedAt: Date;
 }
 
+interface RoutingExecutionRow {
+  id: string;
+  requestId: string;
+  userId: string;
+  projectId: string;
+  apiKeyId: string;
+  capability: string;
+  strategy: RoutingStrategy;
+  selectedProviderId: string | null;
+  selectedCatalogEntryId: string | null;
+  status: RoutingStatus;
+  fallbackUsed: boolean;
+  attemptCount: number;
+  totalDurationMs: number;
+  errorCode: string | null;
+  selectionReason: string | null;
+  executedAt: Date;
+}
+
+interface RoutingAttemptRow {
+  id: string;
+  routingExecutionId: string;
+  providerId: string;
+  catalogEntryId: string;
+  attemptNumber: number;
+  status: ExecutionStatus;
+  httpStatus: number;
+  durationMs: number;
+  errorCode: string | null;
+  circuitBreakerState: CircuitBreakerState;
+  accessType: ProviderAccessType;
+  costClassification: CostClassification;
+  attemptedAt: Date;
+}
+
 interface ProviderCategoryRow {
   providerId: string;
   categoryId: string;
@@ -385,6 +424,41 @@ interface ApiExecutionRow {
   executedAt: Date;
 }
 
+interface RoutingExecutionRow {
+  id: string;
+  requestId: string;
+  userId: string;
+  projectId: string;
+  apiKeyId: string;
+  capability: string;
+  strategy: RoutingStrategy;
+  selectedProviderId: string | null;
+  selectedCatalogEntryId: string | null;
+  status: RoutingStatus;
+  fallbackUsed: boolean;
+  attemptCount: number;
+  totalDurationMs: number;
+  errorCode: string | null;
+  selectionReason: string | null;
+  executedAt: Date;
+}
+
+interface RoutingAttemptRow {
+  id: string;
+  routingExecutionId: string;
+  providerId: string;
+  catalogEntryId: string;
+  attemptNumber: number;
+  status: ExecutionStatus;
+  httpStatus: number;
+  durationMs: number;
+  errorCode: string | null;
+  circuitBreakerState: CircuitBreakerState;
+  accessType: ProviderAccessType;
+  costClassification: CostClassification;
+  attemptedAt: Date;
+}
+
 function pickSelect<T extends Record<string, unknown>>(
   row: T,
   select?: Record<string, boolean>
@@ -413,6 +487,8 @@ export function createInMemoryPrisma() {
   const discoveryEvidence: DiscoveryEvidenceRow[] = [];
   const verificationChecks: VerificationCheckRow[] = [];
   const apiExecutions: ApiExecutionRow[] = [];
+  const routingExecutions: RoutingExecutionRow[] = [];
+  const routingAttempts: RoutingAttemptRow[] = [];
 
   const nextId = (prefix: string) =>
     `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
@@ -475,6 +551,9 @@ export function createInMemoryPrisma() {
       discoveredCandidates,
       discoveryEvidence,
       verificationChecks,
+      apiExecutions,
+      routingExecutions,
+      routingAttempts,
     },
 
     async $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R> {
@@ -1704,6 +1783,8 @@ export function createInMemoryPrisma() {
           userId?: string;
           projectId?: string;
           apiKeyId?: string;
+          providerId?: string;
+          catalogEntryId?: string;
           status?: ExecutionStatus;
         };
         orderBy?: Array<Record<string, "asc" | "desc">>;
@@ -1721,6 +1802,8 @@ export function createInMemoryPrisma() {
           if (w.userId && row.userId !== w.userId) return false;
           if (w.projectId && row.projectId !== w.projectId) return false;
           if (w.apiKeyId && row.apiKeyId !== w.apiKeyId) return false;
+          if (w.providerId && row.providerId !== w.providerId) return false;
+          if (w.catalogEntryId && row.catalogEntryId !== w.catalogEntryId) return false;
           if (w.status && row.status !== w.status) return false;
           return true;
         });
@@ -1781,6 +1864,114 @@ export function createInMemoryPrisma() {
           : never;
       }) {
         return (await this.findMany({ where: args?.where })).length;
+      },
+    },
+
+    routingExecution: {
+      async create(args: {
+        data: Omit<RoutingExecutionRow, "id" | "executedAt"> & {
+          executedAt?: Date;
+        };
+      }) {
+        const row: RoutingExecutionRow = {
+          id: nextId("rte"),
+          ...args.data,
+          executedAt: args.data.executedAt ?? new Date(),
+        };
+        routingExecutions.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: {
+          userId?: string;
+          projectId?: string;
+          status?: RoutingStatus;
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        include?: {
+          selectedProvider?: unknown;
+          selectedCatalogEntry?: unknown;
+          project?: unknown;
+          attempts?: unknown;
+        };
+      }) {
+        const filtered = routingExecutions.filter((row) => {
+          const w = args?.where;
+          if (!w) return true;
+          if (w.userId && row.userId !== w.userId) return false;
+          if (w.projectId && row.projectId !== w.projectId) return false;
+          if (w.status && row.status !== w.status) return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as RoutingExecutionRow[];
+        return sorted.slice(0, args?.take).map((row) => {
+          const prov = row.selectedProviderId
+            ? apiProviders.find((p) => p.id === row.selectedProviderId)
+            : null;
+          const entry = row.selectedCatalogEntryId
+            ? apiCatalogEntries.find((e) => e.id === row.selectedCatalogEntryId)
+            : null;
+          const proj = projects.find((p) => p.id === row.projectId);
+          const attRows = routingAttempts
+            .filter((a) => a.routingExecutionId === row.id)
+            .sort((a, b) => a.attemptNumber - b.attemptNumber)
+            .map((a) => {
+              const ap = apiProviders.find((p) => p.id === a.providerId);
+              return {
+                ...a,
+                provider: ap
+                  ? { id: ap.id, name: ap.name, slug: ap.slug }
+                  : null,
+              };
+            });
+
+          return {
+            ...row,
+            ...(args?.include?.selectedProvider
+              ? {
+                  selectedProvider: prov
+                    ? { id: prov.id, name: prov.name, slug: prov.slug }
+                    : null,
+                }
+              : {}),
+            ...(args?.include?.selectedCatalogEntry
+              ? {
+                  selectedCatalogEntry: entry
+                    ? { id: entry.id, name: entry.name, slug: entry.slug }
+                    : null,
+                }
+              : {}),
+            ...(args?.include?.project
+              ? {
+                  project: {
+                    id: proj?.id ?? "",
+                    name: proj?.name ?? "Unknown Project",
+                  },
+                }
+              : {}),
+            ...(args?.include?.attempts ? { attempts: attRows } : {}),
+          };
+        });
+      },
+    },
+
+    routingAttempt: {
+      async create(args: {
+        data: Omit<RoutingAttemptRow, "id" | "attemptedAt"> & {
+          attemptedAt?: Date;
+        };
+      }) {
+        const row: RoutingAttemptRow = {
+          id: nextId("ratt"),
+          ...args.data,
+          attemptedAt: args.data.attemptedAt ?? new Date(),
+        };
+        routingAttempts.push(row);
+        return { ...row };
       },
     },
   };

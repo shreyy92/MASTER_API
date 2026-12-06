@@ -38,14 +38,30 @@ export class OpenWeatherAdapter implements ProviderAdapter {
       );
     }
 
-    const city = String(request.parameters.city).trim();
+    const city =
+      typeof request.parameters.city === "string"
+        ? request.parameters.city.trim()
+        : null;
+    const lat =
+      typeof request.parameters.latitude === "number"
+        ? request.parameters.latitude
+        : null;
+    const lon =
+      typeof request.parameters.longitude === "number"
+        ? request.parameters.longitude
+        : null;
     const units =
       typeof request.parameters.units === "string"
         ? request.parameters.units
         : "metric";
 
     const url = new URL("/data/2.5/weather", context.config.allowedBaseUrl);
-    url.searchParams.set("q", city);
+    if (city) {
+      url.searchParams.set("q", city);
+    } else if (lat !== null && lon !== null) {
+      url.searchParams.set("lat", String(lat));
+      url.searchParams.set("lon", String(lon));
+    }
     url.searchParams.set("units", units);
     url.searchParams.set("appid", context.resolvedSecret);
 
@@ -84,10 +100,12 @@ export class OpenWeatherAdapter implements ProviderAdapter {
       normalizedData: {
         location: parsed.name ?? city,
         countryCode: parsed.sys?.country ?? null,
-        latitude: parsed.coord?.lat ?? null,
-        longitude: parsed.coord?.lon ?? null,
+        latitude: parsed.coord?.lat ?? lat,
+        longitude: parsed.coord?.lon ?? lon,
         temperature: parsed.main.temp,
+        temperatureUnit: units === "imperial" ? "°F" : units === "standard" ? "K" : "°C",
         feelsLike: parsed.main.feels_like ?? null,
+        relativeHumidity: parsed.main.humidity ?? null,
         humidity: parsed.main.humidity ?? null,
         windSpeed: parsed.wind?.speed ?? null,
         condition: parsed.weather?.[0]?.description ?? parsed.weather?.[0]?.main ?? null,

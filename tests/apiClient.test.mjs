@@ -135,10 +135,17 @@ test("Frontend backendApiService formats Step 5 catalogue, category, and provide
 
     await svc.fetchExecutableCatalog();
     await svc.fetchUsageSummary({ projectId: "prj_1", limit: 50 });
+    await svc.fetchRoutingCapabilities();
+    await svc.fetchProviderHealth();
+    await svc.fetchRoutingAnalytics({ projectId: "prj_1", limit: 50 });
 
     assert.equal(requestedUrls[12], "/api/v1/execute/catalog");
     assert.ok(requestedUrls[13].startsWith("/api/v1/usage/summary?"));
     assert.ok(requestedUrls[13].includes("projectId=prj_1"));
+    assert.equal(requestedUrls[14], "/api/v1/route/capabilities");
+    assert.equal(requestedUrls[15], "/api/v1/route/health");
+    assert.ok(requestedUrls[16].startsWith("/api/v1/usage/routing?"));
+    assert.ok(requestedUrls[16].includes("projectId=prj_1"));
   } finally {
     server.close();
   }
@@ -220,6 +227,95 @@ test("Frontend executeCatalogApi sends Bearer API key and returns normalized exe
         assert.ok(err instanceof ApiClientError);
         assert.equal(err.status, 403);
         assert.equal(err.code, "PAID_CONSENT_REQUIRED");
+        return true;
+      }
+    );
+  } finally {
+    server.close();
+  }
+});
+
+test("Frontend routeCapabilityApi sends Bearer key and parses routing envelope and errors", async () => {
+  let seenAuth = "";
+  const server = http.createServer((req, res) => {
+    seenAuth = req.headers.authorization ?? "";
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      res.setHeader("Content-Type", "application/json");
+      if (body.includes("weather.current")) {
+        res.statusCode = 200;
+        res.end(
+          JSON.stringify({
+            success: true,
+            data: { temperature: 27.4 },
+            meta: {
+              requestId: "rte_123",
+              capability: "weather.current",
+              selectedProvider: "open-meteo",
+              catalogSlug: "open-meteo-weather-forecast",
+              operation: "current-weather",
+              strategy: "LOWEST_COST",
+              fallbackUsed: false,
+              attemptCount: 1,
+              accessType: "PUBLIC_NO_KEY",
+              costClassification: "NO_COST",
+              executedAt: "2026-12-06T12:00:00.000Z",
+              durationMs: 95,
+              cached: false,
+            },
+            routing: {
+              reason: "Open-Meteo selected",
+              alternativesConsidered: 1,
+              alternatives: [],
+              attempts: [],
+            },
+            error: null,
+          })
+        );
+        return;
+      }
+
+      res.statusCode = 422;
+      res.end(
+        JSON.stringify({
+          success: false,
+          error: {
+            code: "NO_ELIGIBLE_PROVIDER",
+            message: "No compatible provider found",
+          },
+        })
+      );
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  process.env.NEXT_PUBLIC_API_BASE_URL = `http://127.0.0.1:${addr.port}/api/v1`;
+
+  try {
+    const svc = await import("../src/services/backendApiService.ts");
+    const { ApiClientError } = await import("../src/lib/apiClient.ts");
+
+    const routed = await svc.routeCapabilityApi("ma_live_route_key_1234", {
+      capability: "weather.current",
+      parameters: { latitude: 28.6, longitude: 77.2 },
+    });
+    assert.equal(seenAuth, "Bearer ma_live_route_key_1234");
+    assert.equal(routed.meta.selectedProvider, "open-meteo");
+    assert.equal(routed.routing.reason, "Open-Meteo selected");
+
+    await assert.rejects(
+      () =>
+        svc.routeCapabilityApi("ma_live_route_key_1234", {
+          capability: "unsupported.cap",
+          parameters: {},
+        }),
+      (err) => {
+        assert.ok(err instanceof ApiClientError);
+        assert.equal(err.status, 422);
+        assert.equal(err.code, "NO_ELIGIBLE_PROVIDER");
         return true;
       }
     );

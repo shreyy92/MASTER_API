@@ -11,11 +11,12 @@ import {
 
 export interface ApiKeyAuthOptions {
   requiredScopes?: string[];
+  requiredAnyScopes?: string[];
   db?: PrismaClient;
 }
 
 export function requireApiKey(options: ApiKeyAuthOptions = {}) {
-  const { requiredScopes = [], db = defaultPrisma } = options;
+  const { requiredScopes = [], requiredAnyScopes = [], db = defaultPrisma } = options;
 
   return async (
     req: Request,
@@ -111,6 +112,17 @@ export function requireApiKey(options: ApiKeyAuthOptions = {}) {
           403,
           "INSUFFICIENT_SCOPE",
           `API key lacks required scope: ${missingScope}`
+        );
+      }
+
+      if (
+        requiredAnyScopes.length > 0 &&
+        !requiredAnyScopes.some((scope) => record.scopes.includes(scope))
+      ) {
+        throw new ApiError(
+          403,
+          "INSUFFICIENT_SCOPE",
+          `API key requires one of scopes: ${requiredAnyScopes.join(", ")}`
         );
       }
 

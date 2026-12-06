@@ -62,10 +62,21 @@ const restCountryCodeSchema = z.object({
 
 const emptyObjectSchema = z.object({});
 
-const openWeatherCitySchema = z.object({
-  city: z.string().trim().min(1).max(100),
-  units: z.enum(["metric", "imperial", "standard"]).optional(),
-});
+const openWeatherCitySchema = z
+  .object({
+    city: z.string().trim().min(1).max(100).optional(),
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    units: z.enum(["metric", "imperial", "standard"]).optional(),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.city) ||
+      (typeof data.latitude === "number" && typeof data.longitude === "number"),
+    {
+      message: "Provide either city or both latitude and longitude",
+    }
+  );
 
 const DEFAULT_TIMEOUT = Number.parseInt(
   process.env.EXECUTION_DEFAULT_TIMEOUT_MS ?? "8000",
@@ -325,7 +336,28 @@ export const TRUSTED_CATALOG_EXECUTION_CONFIGS: Record<
             example: "metric",
           },
         ],
-        validateParams: (params) => parseStrict(openWeatherCitySchema, params),
+        validateParams: (params) => {
+          const result = openWeatherCitySchema.safeParse(params);
+          if (!result.success) {
+            throw executionError(
+              400,
+              "INVALID_PARAMETERS",
+              result.error.issues
+                .map((i) => `${i.path.join(".") || "parameters"}: ${i.message}`)
+                .join("; ")
+            );
+          }
+          const allowedKeys = new Set(["city", "latitude", "longitude", "units"]);
+          const unknownKey = Object.keys(params).find((k) => !allowedKeys.has(k));
+          if (unknownKey) {
+            throw executionError(
+              400,
+              "INVALID_PARAMETERS",
+              `Unrecognized parameter key: "${unknownKey}"`
+            );
+          }
+          return result.data as Record<string, unknown>;
+        },
       },
     },
   },

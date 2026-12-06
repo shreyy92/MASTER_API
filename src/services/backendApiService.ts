@@ -21,8 +21,13 @@ import type {
   ProjectItem,
   ProviderAccessType,
   ProviderComparisonPayload,
+  ProviderHealthOverviewItem,
   ProviderStatus,
   RotatedApiKeyPayload,
+  RouteSuccessEnvelope,
+  RoutingAnalyticsPayload,
+  RoutingCapabilityItem,
+  RoutingStrategy,
   UsageSummaryPayload,
 } from "@/types/api";
 
@@ -291,6 +296,85 @@ export async function fetchUsageSummary(params: {
     limit: params.limit,
   });
   return apiRequest<UsageSummaryPayload>(`/usage/summary${qs}`);
+}
+
+export async function fetchRoutingCapabilities(): Promise<{
+  items: RoutingCapabilityItem[];
+}> {
+  return apiRequest<{ items: RoutingCapabilityItem[] }>("/route/capabilities");
+}
+
+export async function fetchProviderHealth(): Promise<{
+  items: ProviderHealthOverviewItem[];
+}> {
+  return apiRequest<{ items: ProviderHealthOverviewItem[] }>("/route/health");
+}
+
+export async function routeCapabilityApi(
+  apiKey: string,
+  body: {
+    capability: string;
+    parameters: Record<string, unknown>;
+    headers?: Record<string, string>;
+    preferences?: {
+      accessPriority: RoutingStrategy;
+      maxResponseTimeMs?: number | null;
+      preferredRegion?: string | null;
+      preferredProviderSlug?: string | null;
+      providerAllowlist?: string[];
+      providerDenylist?: string[];
+    };
+    consent?: {
+      allowPaidProvider: boolean;
+      allowPotentialOverage: boolean;
+    };
+    fallback?: {
+      enabled: boolean;
+      maxAttempts: number;
+    };
+    includeRaw?: boolean;
+  }
+): Promise<RouteSuccessEnvelope> {
+  const url = `${getApiBaseUrl()}/route`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Bearer ${apiKey.trim()}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const parsed = (await res.json()) as
+    | RouteSuccessEnvelope
+    | {
+        success: false;
+        error?: { code?: string; message?: string; details?: unknown };
+      };
+
+  if (!res.ok || !parsed.success) {
+    const errObj = !parsed.success ? parsed.error : undefined;
+    throw new ApiClientError(
+      res.status,
+      errObj?.code ?? "ROUTING_FAILED",
+      errObj?.message ?? `Routing request failed with status ${res.status}`,
+      errObj?.details
+    );
+  }
+
+  return parsed;
+}
+
+export async function fetchRoutingAnalytics(params: {
+  projectId?: string;
+  limit?: number;
+} = {}): Promise<RoutingAnalyticsPayload> {
+  const qs = buildQueryString({
+    projectId: params.projectId,
+    limit: params.limit,
+  });
+  return apiRequest<RoutingAnalyticsPayload>(`/usage/routing${qs}`);
 }
 
 // Authentication Endpoints

@@ -5,6 +5,8 @@ import { createDiscoveryRouter } from "../modules/discovery/routes/discoveryRout
 import type { SafeFetchOptions } from "../modules/discovery/types/discoveryTypes";
 import type { SecretResolver } from "../modules/execution/providers/providerConfigService";
 import { createExecutionRouter } from "../modules/execution/routes/executionRoutes";
+import type { CircuitBreakerConfig } from "../modules/routing/health/providerHealthService";
+import { createRoutingRouter } from "../modules/routing/routes/routingRoutes";
 import { executionRateLimiter as defaultExecuteRateLimiter } from "../middleware/rateLimiter";
 import { createAuthRouter } from "./authRoutes";
 import { createCatalogRouter } from "./catalogRoutes";
@@ -21,6 +23,7 @@ export interface V1RouterOptions {
   executeLimiter?: RequestHandler;
   secretResolver?: SecretResolver;
   safeFetchOptions?: SafeFetchOptions;
+  circuitBreakerConfig?: Partial<CircuitBreakerConfig>;
 }
 
 export function createV1Router(options: V1RouterOptions = {}): Router {
@@ -32,12 +35,23 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     safeFetchOptions: options.safeFetchOptions,
   });
 
+  const { routeRouter, routingUsageHandler } = createRoutingRouter({
+    db: options.db,
+    routeRateLimiter: options.executeLimiter ?? defaultExecuteRateLimiter,
+    secretResolver: options.secretResolver,
+    safeFetchOptions: options.safeFetchOptions,
+    circuitBreakerConfig: options.circuitBreakerConfig,
+  });
+
+  usageRouter.get("/routing", ...routingUsageHandler);
+
   v1Router.use("/health", healthRoutes);
   v1Router.use("/categories", createCategoryRouter(options.db));
   v1Router.use("/providers", createProviderRouter(options.db));
   v1Router.use("/catalog", createCatalogRouter(options.db));
   v1Router.use("/discovery", createDiscoveryRouter(options.db));
   v1Router.use("/execute", executeRouter);
+  v1Router.use("/route", routeRouter);
   v1Router.use("/usage", usageRouter);
   v1Router.use("/auth", createAuthRouter(options.db, options.authLimiter));
   v1Router.use("/projects", createProjectRouter(options.db));

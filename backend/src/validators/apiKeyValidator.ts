@@ -3,6 +3,7 @@ import { z } from "zod";
 export const ALLOWED_API_KEY_SCOPES = [
   "api:read",
   "api:execute",
+  "api:route",
   "usage:read",
 ] as const;
 

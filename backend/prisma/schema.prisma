@@ -126,6 +126,43 @@ enum ExecutionStatus {
   TIMEOUT
 }
 
+enum RoutingStrategy {
+  LOWEST_COST
+  HIGHEST_RELIABILITY
+  LOWEST_LATENCY
+  BALANCED
+  USER_PREFERRED
+}
+
+enum RoutingStatus {
+  SUCCESS
+  FAILED
+  NO_ELIGIBLE_PROVIDER
+  BLOCKED_POLICY
+}
+
+enum ProviderHealthState {
+  HEALTHY
+  DEGRADED
+  UNAVAILABLE
+  UNKNOWN
+}
+
+enum CircuitBreakerState {
+  CLOSED
+  OPEN
+  HALF_OPEN
+}
+
+enum CostClassification {
+  NO_COST
+  WITHIN_FREE_QUOTA
+  APPROACHING_QUOTA
+  POTENTIAL_OVERAGE
+  PAID_REQUIRED
+  UNKNOWN
+}
+
 model User {
   id                  String               @id @default(cuid())
   name                String
@@ -138,6 +175,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   apiKeys             ApiKey[]
   executions          ApiExecution[]
+  routingExecutions   RoutingExecution[]
 
   @@index([email])
 }
@@ -152,6 +190,7 @@ model Project {
   updatedAt   DateTime @updatedAt
   apiKeys     ApiKey[]
   executions  ApiExecution[]
+  routingExecutions RoutingExecution[]
 
   @@index([ownerId])
 }
@@ -199,6 +238,7 @@ model ApiKey {
   user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   executions ApiExecution[]
+  routingExecutions RoutingExecution[]
 
   @@index([userId, status])
   @@index([projectId])
@@ -228,6 +268,8 @@ model ApiProvider {
   categories         ProviderCategory[]
   catalogEntries     ApiCatalogEntry[]
   executions         ApiExecution[]
+  routingExecutions  RoutingExecution[]
+  routingAttempts    RoutingAttempt[]
 
   @@index([accessType, status])
   @@index([verificationStatus])
@@ -297,6 +339,8 @@ model ApiCatalogEntry {
   provider             ApiProvider               @relation(fields: [providerId], references: [id], onDelete: Cascade)
   category             ApiCategory               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   executions           ApiExecution[]
+  routingExecutions    RoutingExecution[]
+  routingAttempts      RoutingAttempt[]
 
   @@index([providerId])
   @@index([categoryId])
@@ -458,4 +502,56 @@ model ApiExecution {
   @@index([catalogEntryId])
   @@index([providerId])
   @@index([status])
+}
+
+model RoutingExecution {
+  id                     String           @id @default(cuid())
+  requestId              String           @unique
+  userId                 String
+  projectId              String
+  apiKeyId               String
+  capability             String
+  strategy               RoutingStrategy
+  selectedProviderId     String?
+  selectedCatalogEntryId String?
+  status                 RoutingStatus
+  fallbackUsed           Boolean          @default(false)
+  attemptCount           Int              @default(0)
+  totalDurationMs        Int
+  errorCode              String?
+  selectionReason        String?
+  executedAt             DateTime         @default(now())
+  user                   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project                Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  apiKey                 ApiKey           @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  selectedProvider       ApiProvider?     @relation(fields: [selectedProviderId], references: [id], onDelete: SetNull)
+  selectedCatalogEntry   ApiCatalogEntry? @relation(fields: [selectedCatalogEntryId], references: [id], onDelete: SetNull)
+  attempts               RoutingAttempt[]
+
+  @@index([userId, executedAt])
+  @@index([projectId, executedAt])
+  @@index([capability])
+  @@index([status])
+}
+
+model RoutingAttempt {
+  id                  String              @id @default(cuid())
+  routingExecutionId  String
+  providerId          String
+  catalogEntryId      String
+  attemptNumber       Int
+  status              ExecutionStatus
+  httpStatus          Int
+  durationMs          Int
+  errorCode           String?
+  circuitBreakerState CircuitBreakerState
+  accessType          ProviderAccessType
+  costClassification  CostClassification
+  attemptedAt         DateTime            @default(now())
+  routingExecution    RoutingExecution    @relation(fields: [routingExecutionId], references: [id], onDelete: Cascade)
+  provider            ApiProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  catalogEntry        ApiCatalogEntry     @relation(fields: [catalogEntryId], references: [id], onDelete: Cascade)
+
+  @@index([routingExecutionId, attemptNumber])
+  @@index([providerId, attemptedAt])
 }
