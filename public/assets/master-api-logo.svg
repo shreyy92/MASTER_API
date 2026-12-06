@@ -1,0 +1,29 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Outer precision hexagonal API gateway frame with balanced bold thickness for MetallicPaint depth solving -->
+  <path
+    fill-rule="evenodd"
+    clip-rule="evenodd"
+    d="M128 18C133.2 18 138.3 19.4 142.8 22L214.2 63.2C223.2 68.4 228.8 78 228.8 88.4V167.6C228.8 178 223.2 187.6 214.2 192.8L142.8 234C133.6 239.3 122.4 239.3 113.2 234L41.8 192.8C32.8 187.6 27.2 178 27.2 167.6V88.4C27.2 78 32.8 68.4 41.8 63.2L113.2 22C117.7 19.4 122.8 18 128 18ZM128 49.5L56.5 90.8V165.2L128 206.5L199.5 165.2V90.8L128 49.5Z"
+    fill="#FFFFFF"
+  />
+  <!-- Unified routing spokes connecting top, bottom-left, and bottom-right nodes -->
+  <path
+    d="M117 50H139V106H117V50Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M66.5 151.5L114.5 123.8L125.5 142.8L77.5 170.5L66.5 151.5Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M189.5 151.5L141.5 123.8L130.5 142.8L178.5 170.5L189.5 151.5Z"
+    fill="#FFFFFF"
+  />
+  <!-- Central intelligent routing core ring -->
+  <path
+    fill-rule="evenodd"
+    clip-rule="evenodd"
+    d="M128 84C152.3 84 172 103.7 172 128C172 152.3 152.3 172 128 172C103.7 172 84 152.3 84 128C84 103.7 103.7 84 128 84ZM128 110C118.1 110 110 118.1 110 128C110 137.9 118.1 146 128 146C137.9 146 146 137.9 146 128C146 118.1 137.9 110 128 110Z"
+    fill="#FFFFFF"
+  />
+</svg>

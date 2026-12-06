@@ -1,0 +1,170 @@
+import type { ApiErrorResponse, ApiResponse } from "@/types/api";
+
+const DEFAULT_API_BASE_URL = "http://localhost:4000/api/v1";
+const DEFAULT_TIMEOUT_MS = 8000;
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  const base =
+    configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL;
+  return base.replace(/\/+$/, "");
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|;\\s*)${escaped}=([^;]*)`).exec(
+    document.cookie
+  );
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly details?: unknown;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown
+  ) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+  timeoutMs?: number;
+  skipAuthRefresh?: boolean;
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function attemptSessionRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const csrfToken = readCookie("ma_csrf_token");
+      const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: ApiRequestOptions = {}
+): Promise<T> {
+  const {
+    body,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    headers,
+    signal,
+    skipAuthRefresh = false,
+    method = "GET",
+    ...rest
+  } = options;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = `${getApiBaseUrl()}${normalizedPath}`;
+  const upperMethod = method.toUpperCase();
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  const csrfToken = MUTATING_METHODS.has(upperMethod)
+    ? readCookie("ma_csrf_token")
+    : null;
+
+  try {
+    const response = await fetch(url, {
+      ...rest,
+      method: upperMethod,
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+
+    if (
+      response.status === 401 &&
+      !skipAuthRefresh &&
+      !normalizedPath.startsWith("/auth/login") &&
+      !normalizedPath.startsWith("/auth/register") &&
+      !normalizedPath.startsWith("/auth/refresh")
+    ) {
+      const refreshed = await attemptSessionRefresh();
+      if (refreshed) {
+        return apiRequest<T>(normalizedPath, {
+          ...options,
+          skipAuthRefresh: true,
+        });
+      }
+    }
+
+    let payload: ApiResponse<T> | null = null;
+    try {
+      payload = (await response.json()) as ApiResponse<T>;
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok || !payload || !payload.success) {
+      const errorBody =
+        payload && !payload.success
+          ? (payload as ApiErrorResponse).error
+          : undefined;
+      throw new ApiClientError(
+        response.status,
+        errorBody?.code ?? "API_REQUEST_FAILED",
+        errorBody?.message ?? `Request failed with HTTP ${response.status}`,
+        errorBody?.details
+      );
+    }
+
+    return payload.data;
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      throw err;
+    }
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiClientError(408, "REQUEST_TIMEOUT", "Backend request timed out");
+    }
+    throw new ApiClientError(
+      0,
+      "NETWORK_ERROR",
+      err instanceof Error ? err.message : "Unable to reach MASTER_API backend"
+    );
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onExternalAbort);
+  }
+}

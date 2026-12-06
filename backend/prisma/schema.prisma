@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProviderAccessType {
+  PUBLIC_NO_KEY
+  FREE_TIER
+  PAID
+}
+
+enum ProviderStatus {
+  ACTIVE
+  DEGRADED
+  INACTIVE
+}
+
+enum ApiKeyStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  name                String
+  email               String               @unique
+  passwordHash        String
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  projects            Project[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  apiKeys             ApiKey[]
+
+  @@index([email])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  apiKeys     ApiKey[]
+
+  @@index([ownerId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model ApiKey {
+  id         String       @id @default(cuid())
+  name       String
+  keyPrefix  String
+  keyHash    String       @unique
+  userId     String
+  projectId  String
+  status     ApiKeyStatus @default(ACTIVE)
+  scopes     String[]
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  revokedAt  DateTime?
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([projectId])
+  @@index([keyPrefix])
+}
+
+model ApiProvider {
+  id               String             @id @default(cuid())
+  name             String
+  slug             String             @unique
+  description      String?
+  baseUrl          String
+  documentationUrl String?
+  accessType       ProviderAccessType @default(PUBLIC_NO_KEY)
+  status           ProviderStatus     @default(ACTIVE)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  categories       ProviderCategory[]
+
+  @@index([accessType, status])
+}
+
+model ApiCategory {
+  id          String             @id @default(cuid())
+  name        String
+  slug        String             @unique
+  description String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  providers   ProviderCategory[]
+}
+
+model ProviderCategory {
+  providerId String
+  categoryId String
+  assignedAt DateTime    @default(now())
+  provider   ApiProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  category   ApiCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([providerId, categoryId])
+  @@index([categoryId])
+}

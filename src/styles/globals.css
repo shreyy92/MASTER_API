@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-sans: "Inter Tight", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg-primary: #0e0e0e;
+  --bg-secondary: #151515;
+  --bg-elevated: #1d1d1d;
+  --text-primary: #ffffff;
+  --text-secondary: #8c8c8c;
+  --text-muted: #6e6e6e;
+  --accent-blue: #2f6bff;
+  --accent-violet: #5a4cf5;
+  --accent-purple: #5227ff;
+  --glass-surface: rgba(21, 21, 21, 0.72);
+  --glass-elevated: rgba(29, 29, 29, 0.8);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-hover: rgba(90, 76, 245, 0.35);
+  --border-focus: rgba(47, 107, 255, 0.55);
+}
+
+html,
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(90, 76, 245, 0.35);
+  color: #ffffff;
+}
+
+/* Subtle custom scrollbars aligned with dark glass aesthetic */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(14, 14, 14, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(90, 76, 245, 0.45);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.silk-fallback-surface {
+  background-color: #0e0e0e;
+  background-image:
+    radial-gradient(65% 50% at 50% 8%, rgba(82, 39, 255, 0.22) 0%, rgba(47, 107, 255, 0.10) 42%, transparent 78%),
+    radial-gradient(45% 40% at 22% 24%, rgba(90, 76, 245, 0.14) 0%, transparent 70%),
+    radial-gradient(50% 45% at 78% 18%, rgba(47, 107, 255, 0.12) 0%, transparent 72%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
