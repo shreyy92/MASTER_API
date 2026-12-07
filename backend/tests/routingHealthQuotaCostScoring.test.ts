@@ -31,50 +31,59 @@ test("ProviderHealthService: UNKNOWN baseline, ignores validation/policy errors,
   assert.equal(initial.averageLatencyMs, null);
 
   // 2. Caller validation/policy errors do NOT open circuit breaker or count as provider failures
-  healthService.recordExecutionOutcome({
+  await healthService.recordExecutionOutcome({
     providerId: "prov_1",
     succeeded: false,
     errorCode: "INVALID_PARAMETERS",
   });
-  healthService.recordExecutionOutcome({
+  await healthService.recordExecutionOutcome({
     providerId: "prov_1",
     succeeded: false,
     errorCode: "PAID_CONSENT_REQUIRED",
   });
-  assert.equal(healthService.getEffectiveCircuitState("prov_1"), "CLOSED");
+  assert.equal(await healthService.getEffectiveCircuitState("prov_1"), "CLOSED");
 
   // 3. Consecutive transient failures open circuit breaker
-  healthService.recordExecutionOutcome({
+  await healthService.recordExecutionOutcome({
     providerId: "prov_1",
     succeeded: false,
     errorCode: "PROVIDER_TIMEOUT",
     nowMs: 1000,
   });
-  assert.equal(healthService.getEffectiveCircuitState("prov_1", 1005), "CLOSED");
+  assert.equal(
+    await healthService.getEffectiveCircuitState("prov_1", 1005),
+    "CLOSED"
+  );
 
-  healthService.recordExecutionOutcome({
+  await healthService.recordExecutionOutcome({
     providerId: "prov_1",
     succeeded: false,
     errorCode: "PROVIDER_UNAVAILABLE",
     nowMs: 1010,
   });
-  assert.equal(healthService.getEffectiveCircuitState("prov_1", 1015), "OPEN");
   assert.equal(
-    healthService.tryAcquireExecutionSlot("prov_1", 1020).allowed,
+    await healthService.getEffectiveCircuitState("prov_1", 1015),
+    "OPEN"
+  );
+  assert.equal(
+    (await healthService.tryAcquireExecutionSlot("prov_1", 1020)).allowed,
     false
   );
 
   // 4. After cooldown, transitions to HALF_OPEN allowing 1 concurrent probe, blocking 2nd concurrent probe
-  const firstProbe = healthService.tryAcquireExecutionSlot("prov_1", 1100);
+  const firstProbe = await healthService.tryAcquireExecutionSlot("prov_1", 1100);
   assert.equal(firstProbe.allowed, true);
   assert.equal(firstProbe.circuitState, "HALF_OPEN");
 
-  const secondConcurrentProbe = healthService.tryAcquireExecutionSlot("prov_1", 1105);
+  const secondConcurrentProbe = await healthService.tryAcquireExecutionSlot(
+    "prov_1",
+    1105
+  );
   assert.equal(secondConcurrentProbe.allowed, false);
   assert.equal(secondConcurrentProbe.circuitState, "HALF_OPEN");
 
   // 5. Probe success restores CLOSED state
-  const afterRecovery = healthService.recordExecutionOutcome({
+  const afterRecovery = await healthService.recordExecutionOutcome({
     providerId: "prov_1",
     succeeded: true,
     errorCode: null,
@@ -82,7 +91,7 @@ test("ProviderHealthService: UNKNOWN baseline, ignores validation/policy errors,
   });
   assert.equal(afterRecovery, "CLOSED");
   assert.equal(
-    healthService.tryAcquireExecutionSlot("prov_1", 1120).allowed,
+    (await healthService.tryAcquireExecutionSlot("prov_1", 1120)).allowed,
     true
   );
 });

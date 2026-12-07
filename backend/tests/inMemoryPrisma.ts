@@ -264,6 +264,20 @@ interface RoutingAttemptRow {
   attemptedAt: Date;
 }
 
+interface ProviderCircuitBreakerRow {
+  id: string;
+  providerId: string;
+  state: CircuitBreakerState;
+  consecutiveFailures: number;
+  openedAt: Date | null;
+  halfOpenProbeInFlight: boolean;
+  halfOpenProbeStartedAt: Date | null;
+  lastSuccessAt: Date | null;
+  lastFailureAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 interface ProviderCategoryRow {
   providerId: string;
   categoryId: string;
@@ -459,6 +473,20 @@ interface RoutingAttemptRow {
   attemptedAt: Date;
 }
 
+interface ProviderCircuitBreakerRow {
+  id: string;
+  providerId: string;
+  state: CircuitBreakerState;
+  consecutiveFailures: number;
+  openedAt: Date | null;
+  halfOpenProbeInFlight: boolean;
+  halfOpenProbeStartedAt: Date | null;
+  lastSuccessAt: Date | null;
+  lastFailureAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 function pickSelect<T extends Record<string, unknown>>(
   row: T,
   select?: Record<string, boolean>
@@ -489,6 +517,7 @@ export function createInMemoryPrisma() {
   const apiExecutions: ApiExecutionRow[] = [];
   const routingExecutions: RoutingExecutionRow[] = [];
   const routingAttempts: RoutingAttemptRow[] = [];
+  const providerCircuitBreakers: ProviderCircuitBreakerRow[] = [];
 
   const nextId = (prefix: string) =>
     `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
@@ -554,6 +583,7 @@ export function createInMemoryPrisma() {
       apiExecutions,
       routingExecutions,
       routingAttempts,
+      providerCircuitBreakers,
     },
 
     async $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R> {
@@ -727,11 +757,12 @@ export function createInMemoryPrisma() {
         return { ...row };
       },
       async updateMany(args: {
-        where: { userId?: string; tokenHash?: string; revokedAt?: null };
+        where: { id?: string; userId?: string; tokenHash?: string; revokedAt?: null };
         data: { revokedAt: Date };
       }) {
         let count = 0;
         for (const row of refreshTokens) {
+          if (args.where.id && row.id !== args.where.id) continue;
           if (args.where.userId && row.userId !== args.where.userId) continue;
           if (args.where.tokenHash && row.tokenHash !== args.where.tokenHash)
             continue;
@@ -884,6 +915,26 @@ export function createInMemoryPrisma() {
             ? { project: { name: proj?.name ?? "Unknown" } }
             : {}),
         };
+      },
+      async updateMany(args: {
+        where: {
+          id?: string;
+          userId?: string;
+          status?: ApiKeyStatus;
+          revokedAt?: null;
+        };
+        data: Partial<ApiKeyRow>;
+      }) {
+        let count = 0;
+        for (const row of apiKeys) {
+          if (args.where.id && row.id !== args.where.id) continue;
+          if (args.where.userId && row.userId !== args.where.userId) continue;
+          if (args.where.status && row.status !== args.where.status) continue;
+          if (args.where.revokedAt === null && row.revokedAt !== null) continue;
+          Object.assign(row, args.data, { updatedAt: new Date() });
+          count++;
+        }
+        return { count };
       },
     },
 
@@ -1312,6 +1363,7 @@ export function createInMemoryPrisma() {
           verificationStatus?: CatalogVerificationStatus;
           status?: ProviderStatus;
           slug?: { in?: string[] };
+          providerId?: string | { in?: string[] };
           OR?: Array<{
             name?: { contains?: string; mode?: string };
             description?: { contains?: string; mode?: string };
@@ -1333,6 +1385,21 @@ export function createInMemoryPrisma() {
           const prov = apiProviders.find((p) => p.id === row.providerId);
           const cat = apiCategories.find((c) => c.id === row.categoryId);
           if (where.slug?.in && !where.slug.in.includes(row.slug)) return false;
+          if (
+            where.providerId &&
+            typeof where.providerId === "string" &&
+            row.providerId !== where.providerId
+          ) {
+            return false;
+          }
+          if (
+            where.providerId &&
+            typeof where.providerId === "object" &&
+            where.providerId.in &&
+            !where.providerId.in.includes(row.providerId)
+          ) {
+            return false;
+          }
           if (where.category?.slug && cat?.slug !== where.category.slug) return false;
           if (where.provider?.slug && prov?.slug !== where.provider.slug) return false;
           if (where.accessType && row.accessType !== where.accessType) return false;
@@ -1518,6 +1585,34 @@ export function createInMemoryPrisma() {
         if (!found) throw new Error("DiscoverySource not found");
         Object.assign(found, args.data, { updatedAt: new Date() });
         return { ...found };
+      },
+      async updateMany(args: {
+        where: {
+          id?: string;
+          publishedCatalogEntryId?: null;
+          reviewStatus?: { notIn?: CandidateReviewStatus[] };
+        };
+        data: Partial<DiscoveredCandidateRow>;
+      }) {
+        let count = 0;
+        for (const row of discoveredCandidates) {
+          if (args.where.id && row.id !== args.where.id) continue;
+          if (
+            args.where.publishedCatalogEntryId === null &&
+            row.publishedCatalogEntryId !== null
+          ) {
+            continue;
+          }
+          if (
+            args.where.reviewStatus?.notIn &&
+            args.where.reviewStatus.notIn.includes(row.reviewStatus)
+          ) {
+            continue;
+          }
+          Object.assign(row, args.data, { updatedAt: new Date() });
+          count++;
+        }
+        return { count };
       },
     },
 
@@ -1727,6 +1822,34 @@ export function createInMemoryPrisma() {
         if (!found) throw new Error("DiscoveredCandidate not found");
         Object.assign(found, args.data, { updatedAt: new Date() });
         return { ...found };
+      },
+      async updateMany(args: {
+        where: {
+          id?: string;
+          publishedCatalogEntryId?: null;
+          reviewStatus?: { notIn?: CandidateReviewStatus[] };
+        };
+        data: Partial<DiscoveredCandidateRow>;
+      }) {
+        let count = 0;
+        for (const row of discoveredCandidates) {
+          if (args.where.id && row.id !== args.where.id) continue;
+          if (
+            args.where.publishedCatalogEntryId === null &&
+            row.publishedCatalogEntryId !== null
+          ) {
+            continue;
+          }
+          if (
+            args.where.reviewStatus?.notIn &&
+            args.where.reviewStatus.notIn.includes(row.reviewStatus)
+          ) {
+            continue;
+          }
+          Object.assign(row, args.data, { updatedAt: new Date() });
+          count++;
+        }
+        return { count };
       },
     },
 
@@ -1972,6 +2095,102 @@ export function createInMemoryPrisma() {
         };
         routingAttempts.push(row);
         return { ...row };
+      },
+      async createMany(args: {
+        data: Array<
+          Omit<RoutingAttemptRow, "id" | "attemptedAt"> & {
+            attemptedAt?: Date;
+          }
+        >;
+      }) {
+        for (const item of args.data) {
+          routingAttempts.push({
+            id: nextId("ratt"),
+            ...item,
+            attemptedAt: item.attemptedAt ?? new Date(),
+          });
+        }
+        return { count: args.data.length };
+      },
+    },
+
+    providerCircuitBreaker: {
+      async findUnique(args: { where: { providerId: string } }) {
+        const row = providerCircuitBreakers.find(
+          (b) => b.providerId === args.where.providerId
+        );
+        return row ? { ...row } : null;
+      },
+      async findMany() {
+        return providerCircuitBreakers.map((b) => ({ ...b }));
+      },
+      async create(args: {
+        data: {
+          providerId: string;
+          state?: CircuitBreakerState;
+          consecutiveFailures?: number;
+          openedAt?: Date | null;
+          halfOpenProbeInFlight?: boolean;
+          halfOpenProbeStartedAt?: Date | null;
+          lastSuccessAt?: Date | null;
+          lastFailureAt?: Date | null;
+        };
+      }) {
+        const existing = providerCircuitBreakers.find(
+          (b) => b.providerId === args.data.providerId
+        );
+        if (existing) throw new Error("Unique constraint failed on providerId");
+        const now = new Date();
+        const row: ProviderCircuitBreakerRow = {
+          id: nextId("cb"),
+          providerId: args.data.providerId,
+          state: args.data.state ?? "CLOSED",
+          consecutiveFailures: args.data.consecutiveFailures ?? 0,
+          openedAt: args.data.openedAt ?? null,
+          halfOpenProbeInFlight: args.data.halfOpenProbeInFlight ?? false,
+          halfOpenProbeStartedAt: args.data.halfOpenProbeStartedAt ?? null,
+          lastSuccessAt: args.data.lastSuccessAt ?? null,
+          lastFailureAt: args.data.lastFailureAt ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        providerCircuitBreakers.push(row);
+        return { ...row };
+      },
+      async update(args: {
+        where: { providerId: string };
+        data: Partial<ProviderCircuitBreakerRow>;
+      }) {
+        const row = providerCircuitBreakers.find(
+          (b) => b.providerId === args.where.providerId
+        );
+        if (!row) throw new Error("ProviderCircuitBreaker not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
+        return { ...row };
+      },
+      async updateMany(args: {
+        where: {
+          providerId?: string;
+          state?: CircuitBreakerState;
+          halfOpenProbeInFlight?: boolean;
+        };
+        data: Partial<ProviderCircuitBreakerRow>;
+      }) {
+        let count = 0;
+        for (const row of providerCircuitBreakers) {
+          if (args.where.providerId && row.providerId !== args.where.providerId)
+            continue;
+          if (args.where.state && row.state !== args.where.state) continue;
+          if (
+            args.where.halfOpenProbeInFlight !== undefined &&
+            row.halfOpenProbeInFlight !== args.where.halfOpenProbeInFlight
+          ) {
+            continue;
+          }
+          Object.assign(row, args.data, { updatedAt: new Date() });
+          count++;
+        }
+        return { count };
       },
     },
   };

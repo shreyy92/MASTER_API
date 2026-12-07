@@ -30,6 +30,7 @@ export type {
   Project,
   ProviderAccessType,
   ProviderCategory,
+  ProviderCircuitBreaker,
   ProviderStatus,
   RefreshToken,
   User,

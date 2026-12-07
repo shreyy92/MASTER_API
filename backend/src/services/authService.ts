@@ -216,16 +216,27 @@ export function createAuthService(db: PrismaClient = defaultPrisma) {
         );
       }
 
-      // Rotate refresh token atomically
+      // Rotate refresh token atomically with concurrent replay/reuse protection
       const newRefreshToken = generateOpaqueToken(48);
       const newAccessToken = signAccessToken(existing.user);
       const newCsrfToken = generateCsrfToken();
+      const now = new Date();
 
-      await db.$transaction(async (tx) => {
-        await tx.refreshToken.update({
-          where: { id: existing.id },
-          data: { revokedAt: new Date() },
+      const rotated = await db.$transaction(async (tx) => {
+        const claimed = await tx.refreshToken.updateMany({
+          where: { id: existing.id, revokedAt: null },
+          data: { revokedAt: now },
         });
+
+        if (claimed.count === 0) {
+          // Concurrent reuse detected: revoke all active sessions for this user
+          await tx.refreshToken.updateMany({
+            where: { userId: existing.user.id, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          return false;
+        }
+
         await tx.refreshToken.create({
           data: {
             userId: existing.user.id,
@@ -233,7 +244,16 @@ export function createAuthService(db: PrismaClient = defaultPrisma) {
             expiresAt: refreshExpiryDate(),
           },
         });
+        return true;
       });
+
+      if (!rotated) {
+        throw new ApiError(
+          401,
+          "REFRESH_TOKEN_REUSED",
+          "Session refresh token has been revoked"
+        );
+      }
 
       return {
         user: existing.user,

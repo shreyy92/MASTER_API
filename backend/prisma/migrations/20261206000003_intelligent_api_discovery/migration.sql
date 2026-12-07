@@ -1,10 +1,5 @@
 -- Step 6: Intelligent API Discovery, Verification, Provenance, and Candidate Workflow
 
-ALTER TYPE "ProviderAccessType" ADD VALUE IF NOT EXISTS 'UNKNOWN';
-ALTER TYPE "AuthenticationType" ADD VALUE IF NOT EXISTS 'UNKNOWN';
-ALTER TYPE "CatalogVerificationStatus" ADD VALUE IF NOT EXISTS 'PARTIALLY_VERIFIED';
-ALTER TYPE "CatalogVerificationStatus" ADD VALUE IF NOT EXISTS 'STALE';
-
 CREATE TYPE "DiscoverySourceType" AS ENUM (
   'API_REGISTRY',
   'OPENAPI_DIRECTORY',

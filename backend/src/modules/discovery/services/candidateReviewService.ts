@@ -168,6 +168,31 @@ export function createCandidateReviewService(db: PrismaClient = defaultPrisma) {
           : "PARTIALLY_VERIFIED";
 
       return db.$transaction(async (tx) => {
+        // Atomically claim candidate row inside transaction so concurrent approvals cannot race
+        const claimed = await tx.discoveredCandidate.updateMany({
+          where: {
+            id: candidate.id,
+            publishedCatalogEntryId: null,
+            reviewStatus: {
+              notIn: ["APPROVED", "REJECTED", "DUPLICATE"],
+            },
+          },
+          data: {
+            reviewStatus: "APPROVED",
+            reviewNotes: notes ?? "Verified and approved for catalogue publication",
+            reviewedBy: reviewer,
+            reviewedAt: now,
+          },
+        });
+
+        if (claimed.count !== 1) {
+          throw new ApiError(
+            409,
+            "CANDIDATE_ALREADY_PUBLISHED",
+            `Candidate "${candidate.id}" is already approved or closed for publication`
+          );
+        }
+
         // Resolve or create category safely (fallback to developer-tools if suggested slug missing)
         let category = await tx.apiCategory.findUnique({
           where: { slug: candidate.categorySuggestion },

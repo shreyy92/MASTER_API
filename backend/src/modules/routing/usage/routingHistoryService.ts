@@ -37,43 +37,45 @@ export class RoutingHistoryService {
     input: RecordRoutingExecutionInput
   ): Promise<void> {
     try {
-      const created = await this.db.routingExecution.create({
-        data: {
-          requestId: input.requestId,
-          userId: input.userId,
-          projectId: input.projectId,
-          apiKeyId: input.apiKeyId,
-          capability: input.capability,
-          strategy: input.strategy,
-          selectedProviderId: input.selectedProviderId,
-          selectedCatalogEntryId: input.selectedCatalogEntryId,
-          status: input.status,
-          fallbackUsed: input.fallbackUsed,
-          attemptCount: input.attemptCount,
-          totalDurationMs: Math.max(0, Math.round(input.totalDurationMs)),
-          errorCode: input.errorCode,
-          selectionReason: input.selectionReason,
-          executedAt: input.executedAt ?? new Date(),
-        },
-      });
-
-      for (const attempt of input.attempts) {
-        await this.db.routingAttempt.create({
+      await this.db.$transaction(async (tx) => {
+        const created = await tx.routingExecution.create({
           data: {
-            routingExecutionId: created.id,
-            providerId: attempt.providerId,
-            catalogEntryId: attempt.catalogEntryId,
-            attemptNumber: attempt.attemptNumber,
-            status: attempt.status,
-            httpStatus: attempt.httpStatus,
-            durationMs: Math.max(0, Math.round(attempt.durationMs)),
-            errorCode: attempt.errorCode,
-            circuitBreakerState: attempt.circuitBreakerState,
-            accessType: attempt.accessType,
-            costClassification: attempt.costClassification,
+            requestId: input.requestId,
+            userId: input.userId,
+            projectId: input.projectId,
+            apiKeyId: input.apiKeyId,
+            capability: input.capability,
+            strategy: input.strategy,
+            selectedProviderId: input.selectedProviderId,
+            selectedCatalogEntryId: input.selectedCatalogEntryId,
+            status: input.status,
+            fallbackUsed: input.fallbackUsed,
+            attemptCount: input.attemptCount,
+            totalDurationMs: Math.max(0, Math.round(input.totalDurationMs)),
+            errorCode: input.errorCode,
+            selectionReason: input.selectionReason,
+            executedAt: input.executedAt ?? new Date(),
           },
         });
-      }
+
+        if (input.attempts.length > 0) {
+          await tx.routingAttempt.createMany({
+            data: input.attempts.map((attempt) => ({
+              routingExecutionId: created.id,
+              providerId: attempt.providerId,
+              catalogEntryId: attempt.catalogEntryId,
+              attemptNumber: attempt.attemptNumber,
+              status: attempt.status,
+              httpStatus: attempt.httpStatus,
+              durationMs: Math.max(0, Math.round(attempt.durationMs)),
+              errorCode: attempt.errorCode,
+              circuitBreakerState: attempt.circuitBreakerState,
+              accessType: attempt.accessType,
+              costClassification: attempt.costClassification,
+            })),
+          });
+        }
+      });
     } catch (err) {
       console.error(
         "[RoutingHistoryService] Failed to record routing history",

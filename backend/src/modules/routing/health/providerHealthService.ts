@@ -12,13 +12,6 @@ export interface CircuitBreakerConfig {
   cooldownMs: number;
 }
 
-interface BreakerRuntimeState {
-  state: CircuitBreakerState;
-  consecutiveFailures: number;
-  openedAtMs: number | null;
-  halfOpenInFlight: boolean;
-}
-
 const DEFAULT_CB_CONFIG: CircuitBreakerConfig = {
   failureThreshold: 3,
   cooldownMs: 30_000,
@@ -42,7 +35,6 @@ const NON_PROVIDER_FAILURE_CODES = new Set([
 export class ProviderHealthService {
   private readonly db: PrismaClient;
   private readonly config: CircuitBreakerConfig;
-  private readonly breakers = new Map<string, BreakerRuntimeState>();
 
   constructor(
     db: PrismaClient = defaultPrisma,
@@ -55,44 +47,68 @@ export class ProviderHealthService {
     };
   }
 
-  private getBreakerEntry(providerId: string): BreakerRuntimeState {
-    const existing = this.breakers.get(providerId);
+  private async ensureBreakerRow(providerId: string) {
+    const existing = await this.db.providerCircuitBreaker.findUnique({
+      where: { providerId },
+    });
     if (existing) return existing;
-    const created: BreakerRuntimeState = {
-      state: "CLOSED",
-      consecutiveFailures: 0,
-      openedAtMs: null,
-      halfOpenInFlight: false,
-    };
-    this.breakers.set(providerId, created);
-    return created;
+
+    try {
+      return await this.db.providerCircuitBreaker.create({
+        data: {
+          providerId,
+          state: "CLOSED",
+          consecutiveFailures: 0,
+          halfOpenProbeInFlight: false,
+        },
+      });
+    } catch (err) {
+      const raced = await this.db.providerCircuitBreaker.findUnique({
+        where: { providerId },
+      });
+      if (raced) return raced;
+      throw err;
+    }
   }
 
-  public getEffectiveCircuitState(
-    providerId: string,
-    nowMs = Date.now()
+  private resolveEffectiveState(
+    row: {
+      state: CircuitBreakerState;
+      openedAt: Date | null;
+    },
+    nowMs: number
   ): CircuitBreakerState {
-    const entry = this.getBreakerEntry(providerId);
-    if (entry.state === "OPEN" && entry.openedAtMs !== null) {
-      if (nowMs - entry.openedAtMs >= this.config.cooldownMs) {
-        entry.state = "HALF_OPEN";
+    if (row.state === "OPEN" && row.openedAt !== null) {
+      if (nowMs - row.openedAt.getTime() >= this.config.cooldownMs) {
+        return "HALF_OPEN";
       }
     }
-    return entry.state;
+    return row.state;
+  }
+
+  public async getEffectiveCircuitState(
+    providerId: string,
+    nowMs = Date.now()
+  ): Promise<CircuitBreakerState> {
+    const row = await this.db.providerCircuitBreaker.findUnique({
+      where: { providerId },
+    });
+    if (!row) return "CLOSED";
+    return this.resolveEffectiveState(row, nowMs);
   }
 
   /**
-   * Concurrency-safe traffic admission check for circuit breaker:
+   * Concurrency-safe and cross-instance persistent admission check:
    * - CLOSED: allow
-   * - OPEN: block until cooldown elapsed
-   * - HALF_OPEN: allow at most one concurrent probe (`halfOpenInFlight`)
+   * - OPEN: block until cooldown elapsed; atomically transition to HALF_OPEN for 1 caller
+   * - HALF_OPEN: allow at most 1 concurrent recovery probe via conditional database CAS
    */
-  public tryAcquireExecutionSlot(
+  public async tryAcquireExecutionSlot(
     providerId: string,
     nowMs = Date.now()
-  ): { allowed: boolean; circuitState: CircuitBreakerState } {
-    const effective = this.getEffectiveCircuitState(providerId, nowMs);
-    const entry = this.getBreakerEntry(providerId);
+  ): Promise<{ allowed: boolean; circuitState: CircuitBreakerState }> {
+    const row = await this.ensureBreakerRow(providerId);
+    const effective = this.resolveEffectiveState(row, nowMs);
 
     if (effective === "CLOSED") {
       return { allowed: true, circuitState: "CLOSED" };
@@ -101,57 +117,127 @@ export class ProviderHealthService {
       return { allowed: false, circuitState: "OPEN" };
     }
 
-    // HALF_OPEN: only 1 concurrent recovery probe allowed
-    if (entry.halfOpenInFlight) {
+    if (row.state === "OPEN") {
+      const claimedFromOpen = await this.db.providerCircuitBreaker.updateMany({
+        where: {
+          providerId,
+          state: "OPEN",
+          halfOpenProbeInFlight: false,
+        },
+        data: {
+          state: "HALF_OPEN",
+          halfOpenProbeInFlight: true,
+          halfOpenProbeStartedAt: new Date(nowMs),
+        },
+      });
+      return {
+        allowed: claimedFromOpen.count === 1,
+        circuitState: "HALF_OPEN",
+      };
+    }
+
+    if (row.halfOpenProbeInFlight) {
       return { allowed: false, circuitState: "HALF_OPEN" };
     }
-    entry.halfOpenInFlight = true;
-    return { allowed: true, circuitState: "HALF_OPEN" };
+
+    const claimedHalfOpen = await this.db.providerCircuitBreaker.updateMany({
+      where: {
+        providerId,
+        state: "HALF_OPEN",
+        halfOpenProbeInFlight: false,
+      },
+      data: {
+        halfOpenProbeInFlight: true,
+        halfOpenProbeStartedAt: new Date(nowMs),
+      },
+    });
+
+    return {
+      allowed: claimedHalfOpen.count === 1,
+      circuitState: "HALF_OPEN",
+    };
   }
 
-  public recordExecutionOutcome(input: {
+  public async recordExecutionOutcome(input: {
     providerId: string;
     succeeded: boolean;
     errorCode: string | null;
     nowMs?: number;
-  }): CircuitBreakerState {
-    const entry = this.getBreakerEntry(input.providerId);
+  }): Promise<CircuitBreakerState> {
     const now = input.nowMs ?? Date.now();
-    entry.halfOpenInFlight = false;
+    await this.ensureBreakerRow(input.providerId);
 
     if (input.succeeded) {
-      entry.state = "CLOSED";
-      entry.consecutiveFailures = 0;
-      entry.openedAtMs = null;
-      return entry.state;
+      await this.db.providerCircuitBreaker.update({
+        where: { providerId: input.providerId },
+        data: {
+          state: "CLOSED",
+          consecutiveFailures: 0,
+          openedAt: null,
+          halfOpenProbeInFlight: false,
+          halfOpenProbeStartedAt: null,
+          lastSuccessAt: new Date(now),
+        },
+      });
+      return "CLOSED";
     }
 
     // Do not open circuit breaker for caller validation or consent/policy errors
     if (input.errorCode && NON_PROVIDER_FAILURE_CODES.has(input.errorCode)) {
+      await this.db.providerCircuitBreaker.updateMany({
+        where: {
+          providerId: input.providerId,
+          halfOpenProbeInFlight: true,
+        },
+        data: {
+          halfOpenProbeInFlight: false,
+          halfOpenProbeStartedAt: null,
+        },
+      });
       return this.getEffectiveCircuitState(input.providerId, now);
     }
 
-    entry.consecutiveFailures += 1;
-    if (
-      entry.state === "HALF_OPEN" ||
-      entry.consecutiveFailures >= this.config.failureThreshold
-    ) {
-      entry.state = "OPEN";
-      entry.openedAtMs = now;
-    }
+    return this.db.$transaction(async (tx) => {
+      const current = await tx.providerCircuitBreaker.findUnique({
+        where: { providerId: input.providerId },
+      });
+      const currentFailures = current?.consecutiveFailures ?? 0;
+      const nextFailures = currentFailures + 1;
+      const shouldOpen =
+        current?.state === "HALF_OPEN" ||
+        nextFailures >= this.config.failureThreshold;
+      const nextState: CircuitBreakerState = shouldOpen ? "OPEN" : "CLOSED";
 
-    return entry.state;
+      await tx.providerCircuitBreaker.update({
+        where: { providerId: input.providerId },
+        data: {
+          state: nextState,
+          consecutiveFailures: nextFailures,
+          openedAt: shouldOpen ? new Date(now) : current?.openedAt ?? null,
+          halfOpenProbeInFlight: false,
+          halfOpenProbeStartedAt: null,
+          lastFailureAt: new Date(now),
+        },
+      });
+
+      return nextState;
+    });
   }
 
   public async getProviderHealthSnapshot(
     provider: { id: string; slug: string; name: string },
     nowMs = Date.now()
   ): Promise<ProviderHealthSnapshot> {
-    const recentExecs = await this.db.apiExecution.findMany({
-      where: { providerId: provider.id },
-      orderBy: [{ executedAt: "desc" }],
-      take: 50,
-    });
+    const [recentExecs, breakerRow] = await Promise.all([
+      this.db.apiExecution.findMany({
+        where: { providerId: provider.id },
+        orderBy: [{ executedAt: "desc" }],
+        take: 50,
+      }),
+      this.db.providerCircuitBreaker.findUnique({
+        where: { providerId: provider.id },
+      }),
+    ]);
 
     // Exclude policy-blocked and caller parameter-error records from provider health calculation
     const observations = recentExecs.filter(
@@ -160,7 +246,10 @@ export class ProviderHealthService {
         (!e.errorCode || !NON_PROVIDER_FAILURE_CODES.has(e.errorCode))
     );
 
-    const circuitState = this.getEffectiveCircuitState(provider.id, nowMs);
+    const circuitState = breakerRow
+      ? this.resolveEffectiveState(breakerRow, nowMs)
+      : "CLOSED";
+    const persistedConsecutiveFailures = breakerRow?.consecutiveFailures ?? 0;
 
     if (observations.length === 0) {
       return {
@@ -179,7 +268,7 @@ export class ProviderHealthService {
         successRate: null,
         averageLatencyMs: null,
         recentLatencyMs: null,
-        consecutiveFailures: this.getBreakerEntry(provider.id).consecutiveFailures,
+        consecutiveFailures: persistedConsecutiveFailures,
         lastSuccessAt: null,
         lastFailureAt: null,
       };
@@ -252,7 +341,7 @@ export class ProviderHealthService {
       recentLatencyMs,
       consecutiveFailures: Math.max(
         consecutiveFailures,
-        this.getBreakerEntry(provider.id).consecutiveFailures
+        persistedConsecutiveFailures
       ),
       lastSuccessAt: lastSuccessAt ? lastSuccessAt.toISOString() : null,
       lastFailureAt: lastFailureAt ? lastFailureAt.toISOString() : null,

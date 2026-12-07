@@ -72,7 +72,7 @@ export class FallbackService {
       if (!binding) continue;
 
       // Circuit breaker admission check (prevents concurrent recovery stampedes)
-      const slot = this.healthService.tryAcquireExecutionSlot(
+      const slot = await this.healthService.tryAcquireExecutionSlot(
         candidate.providerId
       );
       if (!slot.allowed) {
@@ -116,7 +116,7 @@ export class FallbackService {
             apiKeyContext: input.request.apiKeyContext,
           });
 
-        this.healthService.recordExecutionOutcome({
+        await this.healthService.recordExecutionOutcome({
           providerId: candidate.providerId,
           succeeded: true,
           errorCode: null,
@@ -157,7 +157,7 @@ export class FallbackService {
                 "Unexpected provider failure"
               );
 
-        this.healthService.recordExecutionOutcome({
+        await this.healthService.recordExecutionOutcome({
           providerId: candidate.providerId,
           succeeded: false,
           errorCode: apiErr.code,

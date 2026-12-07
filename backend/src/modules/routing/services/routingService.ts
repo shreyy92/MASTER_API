@@ -109,32 +109,43 @@ export function createRoutingService(deps: RoutingServiceDeps = {}) {
         orderBy: [{ accessType: "asc" }, { name: "asc" }],
       });
 
-      const items = [];
-      for (const p of providers) {
-        const [health, entries] = await Promise.all([
-          healthService.getProviderHealthSnapshot({
-            id: p.id,
-            slug: p.slug,
-            name: p.name,
-          }),
-          db.apiCatalogEntry.findMany({
-            where: { provider: { slug: p.slug } },
-            take: 1,
-          }),
-        ]);
-        const primarySlug = entries[0]?.slug ?? p.slug;
-        const quota = await quotaService.getQuotaSnapshot(
-          { id: p.id, slug: p.slug, lastVerifiedAt: p.lastVerifiedAt },
-          primarySlug
-        );
-        items.push({
-          ...health,
-          accessType: p.accessType,
-          verificationStatus: p.verificationStatus,
-          quota,
-        });
+      const providerIds = providers.map((p) => p.id);
+      const catalogEntries =
+        providerIds.length > 0
+          ? await db.apiCatalogEntry.findMany({
+              where: { providerId: { in: providerIds } },
+              select: { providerId: true, slug: true },
+            })
+          : [];
+      const primarySlugByProviderId = new Map<string, string>();
+      for (const entry of catalogEntries) {
+        if (!primarySlugByProviderId.has(entry.providerId)) {
+          primarySlugByProviderId.set(entry.providerId, entry.slug);
+        }
       }
-      return items;
+
+      return Promise.all(
+        providers.map(async (p) => {
+          const primarySlug = primarySlugByProviderId.get(p.id) ?? p.slug;
+          const [health, quota] = await Promise.all([
+            healthService.getProviderHealthSnapshot({
+              id: p.id,
+              slug: p.slug,
+              name: p.name,
+            }),
+            quotaService.getQuotaSnapshot(
+              { id: p.id, slug: p.slug, lastVerifiedAt: p.lastVerifiedAt },
+              primarySlug
+            ),
+          ]);
+          return {
+            ...health,
+            accessType: p.accessType,
+            verificationStatus: p.verificationStatus,
+            quota,
+          };
+        })
+      );
     },
 
     async routeRequest(request: RouteRequestInput) {

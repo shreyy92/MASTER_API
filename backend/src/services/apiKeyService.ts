@@ -276,13 +276,26 @@ export function createApiKeyService(db: PrismaClient = defaultPrisma) {
             : null;
 
       const replacement = await db.$transaction(async (tx) => {
-        await tx.apiKey.update({
-          where: { id: existing.id },
+        const claimed = await tx.apiKey.updateMany({
+          where: {
+            id: existing.id,
+            userId,
+            status: "ACTIVE",
+            revokedAt: null,
+          },
           data: {
             status: "REVOKED",
             revokedAt: now,
           },
         });
+
+        if (claimed.count !== 1) {
+          throw new ApiError(
+            409,
+            "API_KEY_ALREADY_REVOKED",
+            "Cannot rotate an already revoked API key"
+          );
+        }
 
         return tx.apiKey.create({
           data: {

@@ -270,6 +270,7 @@ model ApiProvider {
   executions         ApiExecution[]
   routingExecutions  RoutingExecution[]
   routingAttempts    RoutingAttempt[]
+  circuitBreaker     ProviderCircuitBreaker?
 
   @@index([accessType, status])
   @@index([verificationStatus])
@@ -501,6 +502,7 @@ model ApiExecution {
   @@index([apiKeyId, executedAt])
   @@index([catalogEntryId])
   @@index([providerId])
+  @@index([providerId, executedAt])
   @@index([status])
 }
 
@@ -554,4 +556,21 @@ model RoutingAttempt {
 
   @@index([routingExecutionId, attemptNumber])
   @@index([providerId, attemptedAt])
+}
+
+model ProviderCircuitBreaker {
+  id                     String              @id @default(cuid())
+  providerId             String              @unique
+  state                  CircuitBreakerState @default(CLOSED)
+  consecutiveFailures    Int                 @default(0)
+  openedAt               DateTime?
+  halfOpenProbeInFlight  Boolean             @default(false)
+  halfOpenProbeStartedAt DateTime?
+  lastSuccessAt          DateTime?
+  lastFailureAt          DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  provider               ApiProvider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([state, openedAt])
 }
