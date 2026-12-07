@@ -24,18 +24,21 @@ export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly details?: unknown;
+  public readonly requestId?: string;
 
   constructor(
     status: number,
     code: string,
     message: string,
-    details?: unknown
+    details?: unknown,
+    requestId?: string
   ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.requestId = requestId;
   }
 }
 
@@ -142,11 +145,13 @@ export async function apiRequest<T>(
         payload && !payload.success
           ? (payload as ApiErrorResponse).error
           : undefined;
+      const requestId = response.headers.get("x-request-id") ?? undefined;
       throw new ApiClientError(
         response.status,
         errorBody?.code ?? "API_REQUEST_FAILED",
         errorBody?.message ?? `Request failed with HTTP ${response.status}`,
-        errorBody?.details
+        errorBody?.details,
+        requestId
       );
     }
 

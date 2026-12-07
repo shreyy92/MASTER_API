@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import type { PrismaClient, RoutingStatus } from "@prisma/client";
 
 import { prisma as defaultPrisma } from "../../../config/database";
+import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
+import { logger } from "../../../utils/logger";
 import type { SafeFetchOptions } from "../../discovery/types/discoveryTypes";
 import { executionError } from "../../execution/errors/executionErrors";
 import {
@@ -231,6 +233,21 @@ export function createRoutingService(deps: RoutingServiceDeps = {}) {
           attempts,
         });
 
+        if (!env.isTest) {
+          logger.info("api.routing", {
+            routingRequestId: requestId,
+            capability: capabilityDef.capability,
+            strategy: request.preferences.accessPriority,
+            selectedProvider: winner.providerSlug,
+            attemptCount: attempts.length,
+            fallbackUsed,
+            durationMs: totalDurationMs,
+            status: "SUCCESS",
+            userId: request.apiKeyContext.userId,
+            projectId: request.apiKeyContext.projectId,
+          });
+        }
+
         return normalizer.normalizeRoutedResponse({
           requestId,
           capability: capabilityDef.capability,
@@ -280,6 +297,23 @@ export function createRoutingService(deps: RoutingServiceDeps = {}) {
           selectionReason: apiErr.message,
           attempts,
         });
+
+        if (!env.isTest) {
+          logger.warn("api.routing", {
+            routingRequestId: requestId,
+            capability: request.capability,
+            strategy: request.preferences.accessPriority,
+            selectedProvider:
+              attempts[attempts.length - 1]?.providerSlug ?? null,
+            attemptCount: attempts.length,
+            fallbackUsed: attempts.length > 1,
+            durationMs: Date.now() - startedAtMs,
+            status,
+            errorCode: apiErr.code,
+            userId: request.apiKeyContext.userId,
+            projectId: request.apiKeyContext.projectId,
+          });
+        }
 
         throw apiErr;
       }

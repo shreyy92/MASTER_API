@@ -46,8 +46,8 @@ export function createExecutionRouter(
   // Explicit catalogue-entry execution protected by mandatory ma_live_ API key + api:execute scope
   executeRouter.post(
     "/:catalogSlug",
-    ...(options.executeRateLimiter ? [options.executeRateLimiter] : []),
     requireApiKey({ requiredScopes: ["api:execute"], db: options.db }),
+    ...(options.executeRateLimiter ? [options.executeRateLimiter] : []),
     validateParams(executeCatalogSlugParamSchema),
     validateBody(executeRequestBodySchema),
     controller.execute

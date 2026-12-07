@@ -49,11 +49,11 @@ export function createRoutingRouter(options: RoutingRouterOptions = {}): {
   // Intelligent capability routing & automatic fallback (mandatory API key with api:execute or api:route)
   routeRouter.post(
     "/",
-    ...(options.routeRateLimiter ? [options.routeRateLimiter] : []),
     requireApiKey({
       requiredAnyScopes: ["api:execute", "api:route"],
       db: options.db,
     }),
+    ...(options.routeRateLimiter ? [options.routeRateLimiter] : []),
     validateBody(routeRequestBodySchema),
     controller.route
   );

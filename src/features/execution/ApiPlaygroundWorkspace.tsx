@@ -733,11 +733,11 @@ export function ApiPlaygroundWorkspace() {
               </>
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4">
                   <div className="min-w-0 space-y-1.5">
                     <label
                       htmlFor="exec-catalog-select"
-                      className="block whitespace-nowrap text-[12px] font-medium uppercase tracking-wider text-[#8C8C8C]"
+                      className="block text-[12px] font-medium uppercase tracking-wider text-[#8C8C8C]"
                     >
                       Approved API
                     </label>

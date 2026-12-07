@@ -57,6 +57,7 @@ export function createExecutionController(
           headers: body.headers,
           consent: body.consent,
           includeRaw: body.includeRaw,
+          correlationRequestId: req.requestId,
           apiKeyContext: req.apiKeyContext,
         });
 

@@ -113,6 +113,8 @@ export class FallbackService {
               allowPaidProvider: input.request.consent.allowPaidProvider,
             },
             includeRaw: input.request.includeRaw,
+            // Count developer key quota at most once per logical routed request, even across fallback attempts
+            skipKeyRateLimit: attempts.length > 0,
             apiKeyContext: input.request.apiKeyContext,
           });
 
@@ -167,6 +169,7 @@ export class FallbackService {
           apiErr.code === "PROVIDER_TIMEOUT"
             ? "TIMEOUT"
             : apiErr.code === "PROVIDER_RATE_LIMITED" ||
+                apiErr.code === "TOO_MANY_REQUESTS" ||
                 apiErr.code === "EXECUTION_LIMIT_EXCEEDED"
               ? "RATE_LIMITED"
               : apiErr.code === "PAID_CONSENT_REQUIRED" ||

@@ -4,7 +4,10 @@ import { Router, type RequestHandler } from "express";
 import { createAuthController } from "../controllers/authController";
 import { requireAuth } from "../middleware/authMiddleware";
 import { requireCsrf } from "../middleware/csrfMiddleware";
-import { authRateLimiter } from "../middleware/rateLimiter";
+import {
+  authRateLimiter,
+  passwordResetRateLimiter,
+} from "../middleware/rateLimiter";
 import { validateBody } from "../middleware/validateRequest";
 import { createAuthService } from "../services/authService";
 import {
@@ -17,7 +20,8 @@ import {
 
 export function createAuthRouter(
   db?: PrismaClient,
-  rateLimiter: RequestHandler = authRateLimiter
+  rateLimiter: RequestHandler = authRateLimiter,
+  resetLimiter: RequestHandler = passwordResetRateLimiter
 ): Router {
   const router = Router();
   const authService = createAuthService(db);
@@ -47,13 +51,13 @@ export function createAuthRouter(
   );
   router.post(
     "/forgot-password",
-    rateLimiter,
+    resetLimiter,
     validateBody(forgotPasswordSchema),
     controller.forgotPassword
   );
   router.post(
     "/reset-password",
-    rateLimiter,
+    resetLimiter,
     validateBody(resetPasswordSchema),
     controller.resetPassword
   );

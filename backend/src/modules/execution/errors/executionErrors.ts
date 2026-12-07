@@ -19,6 +19,7 @@ export function executionError(
     | "PROVIDER_TIMEOUT"
     | "PROVIDER_UNAVAILABLE"
     | "PROVIDER_INVALID_RESPONSE"
+    | "TOO_MANY_REQUESTS"
     | "EXECUTION_LIMIT_EXCEEDED"
     | "EXECUTION_INTERNAL_ERROR",
   message: string,

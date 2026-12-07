@@ -7,18 +7,24 @@ import helmet from "helmet";
 import { env } from "./config/env";
 import { errorHandler } from "./middleware/errorHandler";
 import { notFoundHandler } from "./middleware/notFoundHandler";
+import { requestContextMiddleware } from "./middleware/requestContext";
 import { requestLogger } from "./middleware/requestLogger";
 import type { SafeFetchOptions } from "./modules/discovery/types/discoveryTypes";
 import type { SecretResolver } from "./modules/execution/providers/providerConfigService";
 import type { CircuitBreakerConfig } from "./modules/routing/health/providerHealthService";
 import { createV1Router } from "./routes";
+import { getLivenessStatus } from "./services/healthService";
 import { ApiError } from "./utils/ApiError";
 
 export interface CreateAppOptions {
   db?: PrismaClient;
   authLimiter?: RequestHandler;
+  resetLimiter?: RequestHandler;
   keyLimiter?: RequestHandler;
   executeLimiter?: RequestHandler;
+  discoveryLimiter?: RequestHandler;
+  generalLimiter?: RequestHandler;
+  pingDatabaseFn?: () => Promise<{ latencyMs: number }>;
   secretResolver?: SecretResolver;
   safeFetchOptions?: SafeFetchOptions;
   circuitBreakerConfig?: Partial<CircuitBreakerConfig>;
@@ -29,7 +35,9 @@ export function createApp(options: CreateAppOptions = {}) {
   const app = express();
 
   app.disable("x-powered-by");
+  app.set("trust proxy", env.trustProxy);
   app.use(helmet());
+  app.use(requestContextMiddleware);
 
   app.use(
     cors({
@@ -47,7 +55,13 @@ export function createApp(options: CreateAppOptions = {}) {
         );
       },
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-CSRF-Token",
+        "X-Request-Id",
+      ],
+      exposedHeaders: ["X-Request-Id", "Retry-After"],
       credentials: true,
     })
   );
@@ -60,13 +74,26 @@ export function createApp(options: CreateAppOptions = {}) {
     app.use(requestLogger);
   }
 
+  // Root container/orchestrator liveness shortcut
+  app.get("/healthz", (_req, res) => {
+    res.status(200).json({
+      success: true,
+      data: getLivenessStatus(),
+      message: "MASTER_API backend process is alive",
+    });
+  });
+
   app.use(
     "/api/v1",
     createV1Router({
       db: options.db,
       authLimiter: options.authLimiter,
+      resetLimiter: options.resetLimiter,
       keyLimiter: options.keyLimiter,
       executeLimiter: options.executeLimiter,
+      discoveryLimiter: options.discoveryLimiter,
+      generalLimiter: options.generalLimiter,
+      pingDatabaseFn: options.pingDatabaseFn,
       secretResolver: options.secretResolver,
       safeFetchOptions: options.safeFetchOptions,
       circuitBreakerConfig: options.circuitBreakerConfig,

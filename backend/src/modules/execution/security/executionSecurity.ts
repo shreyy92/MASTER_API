@@ -88,16 +88,19 @@ export class ExecutionRateLimiter {
     providerSlug: string;
     perKeyLimitPerMinute: number;
     perProviderLimitPerMinute: number;
+    skipKeyRateLimit?: boolean;
     nowMs?: number;
   }): void {
     const now = options.nowMs ?? Date.now();
-    this.consumeBucket(
-      this.keyBuckets,
-      options.apiKeyId,
-      options.perKeyLimitPerMinute,
-      now,
-      "Developer API key execution rate limit exceeded"
-    );
+    if (!options.skipKeyRateLimit) {
+      this.consumeBucket(
+        this.keyBuckets,
+        options.apiKeyId,
+        options.perKeyLimitPerMinute,
+        now,
+        "Developer API key execution rate limit exceeded"
+      );
+    }
     this.consumeBucket(
       this.providerBuckets,
       options.providerSlug,
@@ -121,7 +124,7 @@ export class ExecutionRateLimiter {
     }
 
     if (existing.count >= limit) {
-      throw executionError(429, "EXECUTION_LIMIT_EXCEEDED", message, {
+      throw executionError(429, "TOO_MANY_REQUESTS", message, {
         retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
       });
     }

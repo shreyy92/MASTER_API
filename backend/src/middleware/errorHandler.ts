@@ -4,20 +4,55 @@ import { ZodError } from "zod";
 
 import { env } from "../config/env";
 import { ApiError } from "../utils/ApiError";
+import { logger } from "../utils/logger";
 import { sendError } from "../utils/response";
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
+  const requestId = req.requestId ?? null;
+
   if (err instanceof ApiError) {
+    if (
+      err.statusCode === 429 &&
+      err.details &&
+      typeof err.details === "object" &&
+      "retryAfterSeconds" in err.details
+    ) {
+      const retryAfter = Number(
+        (err.details as { retryAfterSeconds?: unknown }).retryAfterSeconds
+      );
+      if (Number.isFinite(retryAfter) && retryAfter > 0 && !res.getHeader("Retry-After")) {
+        res.setHeader("Retry-After", String(Math.ceil(retryAfter)));
+      }
+    }
+
+    const logLevel = err.statusCode >= 500 ? "error" : "warn";
+    logger[logLevel]("api.error", {
+      requestId,
+      method: req.method,
+      route: req.path,
+      statusCode: err.statusCode,
+      errorCode: err.code,
+      userId: req.user?.id ?? req.apiKeyContext?.userId ?? null,
+      projectId: req.apiKeyContext?.projectId ?? null,
+    });
+
     sendError(res, err.code, err.message, err.statusCode, err.details);
     return;
   }
 
   if (err instanceof ZodError) {
+    logger.warn("api.validation_error", {
+      requestId,
+      method: req.method,
+      route: req.path,
+      statusCode: 400,
+      errorCode: "VALIDATION_ERROR",
+    });
     sendError(
       res,
       "VALIDATION_ERROR",
@@ -37,7 +72,13 @@ export function errorHandler(
   }
 
   if (err instanceof Prisma.PrismaClientInitializationError) {
-    console.error("[Prisma Initialization Error]", err.message);
+    logger.error("database.unavailable", {
+      requestId,
+      method: req.method,
+      route: req.path,
+      errorCode: "DATABASE_UNAVAILABLE",
+      error: err,
+    });
     sendError(
       res,
       "DATABASE_UNAVAILABLE",
@@ -48,7 +89,12 @@ export function errorHandler(
   }
 
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    console.error("[Prisma Known Error]", err.code, err.message);
+    logger.error("database.known_error", {
+      requestId,
+      method: req.method,
+      route: req.path,
+      prismaCode: err.code,
+    });
     if (err.code === "P2002") {
       sendError(
         res,
@@ -66,7 +112,14 @@ export function errorHandler(
     return;
   }
 
-  console.error("[Unhandled Backend Error]", err);
+  logger.error("api.unhandled_error", {
+    requestId,
+    method: req.method,
+    route: req.path,
+    errorCode: "INTERNAL_SERVER_ERROR",
+    error: err,
+  });
+
   sendError(
     res,
     "INTERNAL_SERVER_ERROR",

@@ -39,6 +39,7 @@ export interface ApiKeyAuthContext {
 declare global {
   namespace Express {
     interface Request {
+      requestId?: string;
       user?: AuthenticatedUser;
       apiKeyContext?: ApiKeyAuthContext;
     }

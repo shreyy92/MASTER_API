@@ -9,8 +9,8 @@ export const CSRF_COOKIE_NAME = "ma_csrf_token";
 function baseCookieOptions(): CookieOptions {
   return {
     httpOnly: true,
-    secure: env.isProduction,
-    sameSite: "lax",
+    secure: env.cookieSecure,
+    sameSite: env.cookieSameSite,
     ...(env.cookieDomain ? { domain: env.cookieDomain } : {}),
   };
 }
@@ -40,8 +40,8 @@ export function setAuthCookies(
   // Readable double-submit CSRF cookie (sent back in X-CSRF-Token header by browser client)
   res.cookie(CSRF_COOKIE_NAME, tokens.csrfToken, {
     httpOnly: false,
-    secure: env.isProduction,
-    sameSite: "lax",
+    secure: env.cookieSecure,
+    sameSite: env.cookieSameSite,
     path: "/",
     maxAge: refreshMaxAgeMs,
     ...(env.cookieDomain ? { domain: env.cookieDomain } : {}),
@@ -59,8 +59,8 @@ export function clearAuthCookies(res: Response): void {
   });
   res.clearCookie(CSRF_COOKIE_NAME, {
     httpOnly: false,
-    secure: env.isProduction,
-    sameSite: "lax",
+    secure: env.cookieSecure,
+    sameSite: env.cookieSameSite,
     path: "/",
     ...(env.cookieDomain ? { domain: env.cookieDomain } : {}),
   });

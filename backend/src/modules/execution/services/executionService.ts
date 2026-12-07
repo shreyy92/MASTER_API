@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import type { ExecutionStatus, PrismaClient } from "@prisma/client";
 
 import { prisma as defaultPrisma } from "../../../config/database";
+import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
+import { logger } from "../../../utils/logger";
 import type { SafeFetchOptions } from "../../discovery/types/discoveryTypes";
 import { executionError } from "../errors/executionErrors";
 import { ResponseNormalizer } from "../normalizers/responseNormalizer";
@@ -28,6 +30,8 @@ export interface ExecuteGatewayInput {
     allowPaidProvider: boolean;
   };
   includeRaw?: boolean;
+  skipKeyRateLimit?: boolean;
+  correlationRequestId?: string;
   apiKeyContext: {
     keyId: string;
     keyPrefix: string;
@@ -48,6 +52,7 @@ export interface ExecutionServiceDeps {
 
 function mapErrorCodeToExecutionStatus(code: string): ExecutionStatus {
   if (
+    code === "TOO_MANY_REQUESTS" ||
     code === "EXECUTION_LIMIT_EXCEEDED" ||
     code === "PROVIDER_RATE_LIMITED"
   ) {
@@ -191,12 +196,13 @@ export function createExecutionService(deps: ExecutionServiceDeps = {}) {
           operationConfig.operation
         );
 
-        // 3. Enforce per-key and per-provider execution rate limits
+        // 3. Enforce per-key (once per logical user request) and per-provider rate limits
         rateLimiter.checkAndConsume({
           apiKeyId: input.apiKeyContext.keyId,
           providerSlug: config.providerSlug,
           perKeyLimitPerMinute: config.perKeyLimitPerMinute,
           perProviderLimitPerMinute: config.perProviderLimitPerMinute,
+          skipKeyRateLimit: input.skipKeyRateLimit,
         });
 
         // 4. Validate parameters & sanitize caller headers
@@ -248,6 +254,21 @@ export function createExecutionService(deps: ExecutionServiceDeps = {}) {
           executedAt,
         });
 
+        if (!env.isTest) {
+          logger.info("api.execution", {
+            requestId: input.correlationRequestId ?? requestId,
+            executionRequestId: requestId,
+            catalogSlug: resolvedEntry.slug,
+            providerSlug: resolvedEntry.provider.slug,
+            operation: operationConfig.operation,
+            status: "SUCCESS",
+            durationMs,
+            retryCount,
+            userId: input.apiKeyContext.userId,
+            projectId: input.apiKeyContext.projectId,
+          });
+        }
+
         return normalizer.normalizeSuccess({
           requestId,
           providerSlug: resolvedEntry.provider.slug,
@@ -271,6 +292,7 @@ export function createExecutionService(deps: ExecutionServiceDeps = {}) {
               );
 
         if (resolvedEntry) {
+          const status = mapErrorCodeToExecutionStatus(apiErr.code);
           await usageService.recordExecution({
             requestId,
             userId: input.apiKeyContext.userId,
@@ -280,13 +302,29 @@ export function createExecutionService(deps: ExecutionServiceDeps = {}) {
             providerId: resolvedEntry.provider.id,
             operation: input.operation,
             accessType: resolvedEntry.accessType,
-            status: mapErrorCodeToExecutionStatus(apiErr.code),
+            status,
             httpStatus: apiErr.statusCode,
             durationMs,
             retryCount,
             errorCode: apiErr.code,
             cached: false,
           });
+
+          if (!env.isTest) {
+            logger.warn("api.execution", {
+              requestId: input.correlationRequestId ?? requestId,
+              executionRequestId: requestId,
+              catalogSlug: resolvedEntry.slug,
+              providerSlug: resolvedEntry.provider.slug,
+              operation: input.operation,
+              status,
+              errorCode: apiErr.code,
+              durationMs,
+              retryCount,
+              userId: input.apiKeyContext.userId,
+              projectId: input.apiKeyContext.projectId,
+            });
+          }
         }
 
         throw apiErr;

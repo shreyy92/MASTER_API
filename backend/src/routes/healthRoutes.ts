@@ -1,13 +1,19 @@
 import { Router } from "express";
 
-import {
-  handleGetDatabaseHealth,
-  handleGetHealth,
-} from "../controllers/healthController";
+import { createHealthController } from "../controllers/healthController";
 
-const router = Router();
+export function createHealthRouter(deps: {
+  pingDatabaseFn?: () => Promise<{ latencyMs: number }>;
+} = {}): Router {
+  const router = Router();
+  const controller = createHealthController(deps);
 
-router.get("/", handleGetHealth);
-router.get("/database", handleGetDatabaseHealth);
+  router.get("/", controller.handleGetHealth);
+  router.get("/live", controller.handleGetLiveness);
+  router.get("/ready", controller.handleGetReadiness);
+  router.get("/database", controller.handleGetDatabaseHealth);
 
-export default router;
+  return router;
+}
+
+export default createHealthRouter();
