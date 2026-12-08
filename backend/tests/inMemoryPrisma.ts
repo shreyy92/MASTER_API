@@ -19,6 +19,7 @@ import type {
   ProviderStatus,
   RoutingStatus,
   RoutingStrategy,
+  UnifiedApiStatus,
   VerificationCheckStatus,
   VerificationCheckType,
 } from "@prisma/client";
@@ -105,10 +106,81 @@ interface ApiProviderRow {
   verificationStatus: CatalogVerificationStatus;
   openApiUrl: string | null;
   sourceUrl: string | null;
+  officialSignupUrl: string | null;
+  keyAcquisitionInstructions: string | null;
+  pricingUnit: string | null;
+  paidPlanSummary: string | null;
+  commercialUseAllowed: boolean | null;
+  sdkSupport: string[];
   discoveryCandidateId: string | null;
   lastVerifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface DiscoverySearchHistoryRow {
+  id: string;
+  userId: string | null;
+  query: string;
+  normalizedTopic: string;
+  resultCount: number;
+  sourcesQueried: string[];
+  searchedAt: Date;
+}
+
+interface ProviderCredentialRow {
+  id: string;
+  userId: string;
+  projectId: string;
+  providerId: string;
+  providerSlug: string;
+  label: string | null;
+  credentialType: AuthenticationType;
+  encryptedSecret: string;
+  iv: string;
+  authTag: string;
+  maskedHint: string;
+  lastRotatedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface UnifiedApiConfigurationRow {
+  id: string;
+  userId: string;
+  projectId: string;
+  name: string;
+  slug: string;
+  topic: string;
+  categorySlug: string | null;
+  description: string | null;
+  routingStrategy: RoutingStrategy;
+  fallbackEnabled: boolean;
+  maxFallbackAttempts: number;
+  allowPaidProviders: boolean;
+  allowPotentialOverage: boolean;
+  status: UnifiedApiStatus;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface UnifiedApiProviderRow {
+  id: string;
+  unifiedApiId: string;
+  providerId: string;
+  catalogEntryId: string;
+  priorityOrder: number;
+  enabled: boolean;
+  createdAt: Date;
+}
+
+interface UnifiedApiCapabilityRow {
+  id: string;
+  unifiedApiId: string;
+  capability: string;
+  enabled: boolean;
+  createdAt: Date;
 }
 
 interface DiscoverySourceRow {
@@ -314,10 +386,81 @@ interface ApiCatalogEntryRow {
   verificationStatus: CatalogVerificationStatus;
   openApiUrl: string | null;
   sourceUrl: string | null;
+  officialSignupUrl: string | null;
+  keyAcquisitionInstructions: string | null;
+  pricingUnit: string | null;
+  paidPlanSummary: string | null;
+  commercialUseAllowed: boolean | null;
+  sdkSupport: string[];
   discoveryCandidateId: string | null;
   lastVerifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface DiscoverySearchHistoryRow {
+  id: string;
+  userId: string | null;
+  query: string;
+  normalizedTopic: string;
+  resultCount: number;
+  sourcesQueried: string[];
+  searchedAt: Date;
+}
+
+interface ProviderCredentialRow {
+  id: string;
+  userId: string;
+  projectId: string;
+  providerId: string;
+  providerSlug: string;
+  label: string | null;
+  credentialType: AuthenticationType;
+  encryptedSecret: string;
+  iv: string;
+  authTag: string;
+  maskedHint: string;
+  lastRotatedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface UnifiedApiConfigurationRow {
+  id: string;
+  userId: string;
+  projectId: string;
+  name: string;
+  slug: string;
+  topic: string;
+  categorySlug: string | null;
+  description: string | null;
+  routingStrategy: RoutingStrategy;
+  fallbackEnabled: boolean;
+  maxFallbackAttempts: number;
+  allowPaidProviders: boolean;
+  allowPotentialOverage: boolean;
+  status: UnifiedApiStatus;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface UnifiedApiProviderRow {
+  id: string;
+  unifiedApiId: string;
+  providerId: string;
+  catalogEntryId: string;
+  priorityOrder: number;
+  enabled: boolean;
+  createdAt: Date;
+}
+
+interface UnifiedApiCapabilityRow {
+  id: string;
+  unifiedApiId: string;
+  capability: string;
+  enabled: boolean;
+  createdAt: Date;
 }
 
 interface DiscoverySourceRow {
@@ -518,6 +661,11 @@ export function createInMemoryPrisma() {
   const routingExecutions: RoutingExecutionRow[] = [];
   const routingAttempts: RoutingAttemptRow[] = [];
   const providerCircuitBreakers: ProviderCircuitBreakerRow[] = [];
+  const discoverySearchHistories: DiscoverySearchHistoryRow[] = [];
+  const providerCredentials: ProviderCredentialRow[] = [];
+  const unifiedApiConfigurations: UnifiedApiConfigurationRow[] = [];
+  const unifiedApiProviders: UnifiedApiProviderRow[] = [];
+  const unifiedApiCapabilities: UnifiedApiCapabilityRow[] = [];
 
   const nextId = (prefix: string) =>
     `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
@@ -584,6 +732,11 @@ export function createInMemoryPrisma() {
       routingExecutions,
       routingAttempts,
       providerCircuitBreakers,
+      discoverySearchHistories,
+      providerCredentials,
+      unifiedApiConfigurations,
+      unifiedApiProviders,
+      unifiedApiCapabilities,
     },
 
     async $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R> {
@@ -933,6 +1086,419 @@ export function createInMemoryPrisma() {
           if (args.where.revokedAt === null && row.revokedAt !== null) continue;
           Object.assign(row, args.data, { updatedAt: new Date() });
           count++;
+        }
+        return { count };
+      },
+    },
+
+    discoverySearchHistory: {
+      async create(args: {
+        data: {
+          userId?: string | null;
+          query: string;
+          normalizedTopic: string;
+          resultCount?: number;
+          sourcesQueried?: string[];
+        };
+      }) {
+        const row: DiscoverySearchHistoryRow = {
+          id: nextId("dsh"),
+          userId: args.data.userId ?? null,
+          query: args.data.query,
+          normalizedTopic: args.data.normalizedTopic,
+          resultCount: args.data.resultCount ?? 0,
+          sourcesQueried: [...(args.data.sourcesQueried ?? [])],
+          searchedAt: new Date(),
+        };
+        discoverySearchHistories.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: { userId?: string | null };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+      }) {
+        const filtered = discoverySearchHistories.filter((r) => {
+          if (args?.where?.userId !== undefined && r.userId !== args.where.userId) {
+            return false;
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoverySearchHistoryRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) =>
+          args?.select
+            ? pickSelect(r as unknown as Record<string, unknown>, args.select)
+            : { ...r }
+        );
+      },
+    },
+
+    providerCredential: {
+      async findMany(args?: {
+        where?: { userId?: string; projectId?: string; providerSlug?: string };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+        include?: { project?: unknown; provider?: unknown };
+      }) {
+        const filtered = providerCredentials.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId) return false;
+          if (args?.where?.providerSlug && r.providerSlug !== args.where.providerSlug)
+            return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as ProviderCredentialRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const prov = apiProviders.find((p) => p.id === r.providerId);
+          return {
+            ...r,
+            ...(args?.include?.project ? { project: { name: proj?.name ?? "" } } : {}),
+            ...(args?.include?.provider
+              ? {
+                  provider: {
+                    name: prov?.name ?? "",
+                    slug: prov?.slug ?? "",
+                    websiteUrl: prov?.websiteUrl ?? null,
+                    documentationUrl: prov?.documentationUrl ?? null,
+                  },
+                }
+              : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_providerId?: { projectId: string; providerId: string };
+        };
+      }) {
+        const found = providerCredentials.find((r) =>
+          args.where.id
+            ? r.id === args.where.id
+            : args.where.projectId_providerId
+              ? r.projectId === args.where.projectId_providerId.projectId &&
+                r.providerId === args.where.projectId_providerId.providerId
+              : false
+        );
+        return found ? { ...found } : null;
+      },
+      async upsert(args: {
+        where: {
+          projectId_providerId: { projectId: string; providerId: string };
+        };
+        update: Partial<ProviderCredentialRow>;
+        create: Partial<ProviderCredentialRow> & {
+          userId: string;
+          projectId: string;
+          providerId: string;
+          providerSlug: string;
+          credentialType: AuthenticationType;
+          encryptedSecret: string;
+          iv: string;
+          authTag: string;
+          maskedHint: string;
+        };
+      }) {
+        const now = new Date();
+        const existing = providerCredentials.find(
+          (r) =>
+            r.projectId === args.where.projectId_providerId.projectId &&
+            r.providerId === args.where.projectId_providerId.providerId
+        );
+        if (existing) {
+          Object.assign(existing, args.update, { updatedAt: now });
+          return { ...existing };
+        }
+        const row: ProviderCredentialRow = {
+          id: nextId("pcred"),
+          userId: args.create.userId,
+          projectId: args.create.projectId,
+          providerId: args.create.providerId,
+          providerSlug: args.create.providerSlug,
+          label: args.create.label ?? null,
+          credentialType: args.create.credentialType,
+          encryptedSecret: args.create.encryptedSecret,
+          iv: args.create.iv,
+          authTag: args.create.authTag,
+          maskedHint: args.create.maskedHint,
+          lastRotatedAt: args.create.lastRotatedAt ?? now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        providerCredentials.push(row);
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = providerCredentials.findIndex((r) => r.id === args.where.id);
+        if (idx === -1) throw new Error("ProviderCredential not found");
+        const [removed] = providerCredentials.splice(idx, 1);
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiConfiguration: {
+      async findMany(args?: {
+        where?: {
+          userId?: string;
+          projectId?: string;
+          status?: UnifiedApiStatus;
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        select?: Record<string, boolean>;
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const filtered = unifiedApiConfigurations.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId)
+            return false;
+          if (args?.where?.status && r.status !== args.where.status) return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as UnifiedApiConfigurationRow[];
+        return sorted.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const linkedProviders = unifiedApiProviders
+            .filter((p) => p.unifiedApiId === r.id)
+            .sort((a, b) => a.priorityOrder - b.priorityOrder)
+            .map((up) => {
+              const prov = apiProviders.find((p) => p.id === up.providerId);
+              const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+              return {
+                ...up,
+                provider: {
+                  id: prov?.id ?? "",
+                  name: prov?.name ?? "",
+                  slug: prov?.slug ?? "",
+                  accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: prov?.authenticationType ?? "NONE",
+                },
+                catalogEntry: {
+                  id: entry?.id ?? "",
+                  name: entry?.name ?? "",
+                  slug: entry?.slug ?? "",
+                  accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: entry?.authenticationType ?? "NONE",
+                  verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                  documentationUrl: entry?.documentationUrl ?? null,
+                },
+              };
+            });
+          const linkedCaps = unifiedApiCapabilities.filter(
+            (c) => c.unifiedApiId === r.id
+          );
+          return {
+            ...r,
+            ...(args?.include?.project
+              ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+              : {}),
+            ...(args?.include?.providers ? { providers: linkedProviders } : {}),
+            ...(args?.include?.capabilities ? { capabilities: linkedCaps } : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_slug?: { projectId: string; slug: string };
+        };
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const r = unifiedApiConfigurations.find((row) =>
+          args.where.id
+            ? row.id === args.where.id
+            : args.where.projectId_slug
+              ? row.projectId === args.where.projectId_slug.projectId &&
+                row.slug === args.where.projectId_slug.slug
+              : false
+        );
+        if (!r) return null;
+        const proj = projects.find((p) => p.id === r.projectId);
+        const linkedProviders = unifiedApiProviders
+          .filter((p) => p.unifiedApiId === r.id)
+          .sort((a, b) => a.priorityOrder - b.priorityOrder)
+          .map((up) => {
+            const prov = apiProviders.find((p) => p.id === up.providerId);
+            const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+            return {
+              ...up,
+              provider: {
+                id: prov?.id ?? "",
+                name: prov?.name ?? "",
+                slug: prov?.slug ?? "",
+                accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: prov?.authenticationType ?? "NONE",
+              },
+              catalogEntry: {
+                id: entry?.id ?? "",
+                name: entry?.name ?? "",
+                slug: entry?.slug ?? "",
+                accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: entry?.authenticationType ?? "NONE",
+                verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                documentationUrl: entry?.documentationUrl ?? null,
+              },
+            };
+          });
+        const linkedCaps = unifiedApiCapabilities.filter(
+          (c) => c.unifiedApiId === r.id
+        );
+        return {
+          ...r,
+          ...(args.include?.project
+            ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+            : {}),
+          ...(args.include?.providers ? { providers: linkedProviders } : {}),
+          ...(args.include?.capabilities ? { capabilities: linkedCaps } : {}),
+        };
+      },
+      async create(args: {
+        data: Partial<UnifiedApiConfigurationRow> & {
+          userId: string;
+          projectId: string;
+          name: string;
+          slug: string;
+          topic: string;
+        };
+      }) {
+        const now = new Date();
+        const row: UnifiedApiConfigurationRow = {
+          id: nextId("uapi"),
+          userId: args.data.userId,
+          projectId: args.data.projectId,
+          name: args.data.name,
+          slug: args.data.slug,
+          topic: args.data.topic,
+          categorySlug: args.data.categorySlug ?? null,
+          description: args.data.description ?? null,
+          routingStrategy: args.data.routingStrategy ?? "BALANCED",
+          fallbackEnabled: args.data.fallbackEnabled ?? true,
+          maxFallbackAttempts: args.data.maxFallbackAttempts ?? 2,
+          allowPaidProviders: args.data.allowPaidProviders ?? false,
+          allowPotentialOverage: args.data.allowPotentialOverage ?? false,
+          status: args.data.status ?? "ACTIVE",
+          version: args.data.version ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        unifiedApiConfigurations.push(row);
+        return { ...row };
+      },
+      async update(args: {
+        where: { id: string };
+        data: Partial<UnifiedApiConfigurationRow>;
+      }) {
+        const row = unifiedApiConfigurations.find((r) => r.id === args.where.id);
+        if (!row) throw new Error("UnifiedApiConfiguration not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = unifiedApiConfigurations.findIndex(
+          (r) => r.id === args.where.id
+        );
+        if (idx === -1) throw new Error("UnifiedApiConfiguration not found");
+        const [removed] = unifiedApiConfigurations.splice(idx, 1);
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.id) {
+            unifiedApiProviders.splice(i, 1);
+          }
+        }
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.id) {
+            unifiedApiCapabilities.splice(i, 1);
+          }
+        }
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiProvider: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          providerId: string;
+          catalogEntryId: string;
+          priorityOrder?: number;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiProviderRow = {
+          id: nextId("uap"),
+          unifiedApiId: args.data.unifiedApiId,
+          providerId: args.data.providerId,
+          catalogEntryId: args.data.catalogEntryId,
+          priorityOrder: args.data.priorityOrder ?? 0,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiProviders.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiProviders.splice(i, 1);
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+
+    unifiedApiCapability: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          capability: string;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiCapabilityRow = {
+          id: nextId("uac"),
+          unifiedApiId: args.data.unifiedApiId,
+          capability: args.data.capability,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiCapabilities.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiCapabilities.splice(i, 1);
+            count += 1;
+          }
         }
         return { count };
       },
@@ -1298,6 +1864,13 @@ export function createInMemoryPrisma() {
           verificationStatus: args.create.verificationStatus ?? "UNVERIFIED",
           openApiUrl: args.create.openApiUrl ?? null,
           sourceUrl: args.create.sourceUrl ?? null,
+          officialSignupUrl: args.create.officialSignupUrl ?? null,
+          keyAcquisitionInstructions:
+            args.create.keyAcquisitionInstructions ?? null,
+          pricingUnit: args.create.pricingUnit ?? null,
+          paidPlanSummary: args.create.paidPlanSummary ?? null,
+          commercialUseAllowed: args.create.commercialUseAllowed ?? null,
+          sdkSupport: [...(args.create.sdkSupport ?? [])],
           discoveryCandidateId: args.create.discoveryCandidateId ?? null,
           lastVerifiedAt: args.create.lastVerifiedAt ?? null,
           createdAt: now,
@@ -1346,6 +1919,13 @@ export function createInMemoryPrisma() {
           verificationStatus: args.data.verificationStatus ?? "UNVERIFIED",
           openApiUrl: args.data.openApiUrl ?? null,
           sourceUrl: args.data.sourceUrl ?? null,
+          officialSignupUrl: args.data.officialSignupUrl ?? null,
+          keyAcquisitionInstructions:
+            args.data.keyAcquisitionInstructions ?? null,
+          pricingUnit: args.data.pricingUnit ?? null,
+          paidPlanSummary: args.data.paidPlanSummary ?? null,
+          commercialUseAllowed: args.data.commercialUseAllowed ?? null,
+          sdkSupport: [...(args.data.sdkSupport ?? [])],
           discoveryCandidateId: args.data.discoveryCandidateId ?? null,
           lastVerifiedAt: args.data.lastVerifiedAt ?? null,
           createdAt: now,
@@ -1449,8 +2029,12 @@ export function createInMemoryPrisma() {
                     id: prov?.id ?? "",
                     name: prov?.name ?? "",
                     slug: prov?.slug ?? "",
+                    description: prov?.description ?? null,
                     baseUrl: prov?.baseUrl ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
+                    documentationUrl: prov?.documentationUrl ?? null,
+                    accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                    authenticationType: prov?.authenticationType ?? "NONE",
                     status: prov?.status ?? "ACTIVE",
                     verificationStatus: prov?.verificationStatus ?? "VERIFIED",
                   },
@@ -1497,7 +2081,12 @@ export function createInMemoryPrisma() {
                   id: prov?.id ?? "",
                   name: prov?.name ?? "",
                   slug: prov?.slug ?? "",
+                  description: prov?.description ?? null,
+                  baseUrl: prov?.baseUrl ?? "",
                   websiteUrl: prov?.websiteUrl ?? null,
+                  documentationUrl: prov?.documentationUrl ?? null,
+                  accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: prov?.authenticationType ?? "NONE",
                   status: prov?.status ?? "ACTIVE",
                   verificationStatus: prov?.verificationStatus ?? "VERIFIED",
                 },
@@ -1611,6 +2200,419 @@ export function createInMemoryPrisma() {
           }
           Object.assign(row, args.data, { updatedAt: new Date() });
           count++;
+        }
+        return { count };
+      },
+    },
+
+    discoverySearchHistory: {
+      async create(args: {
+        data: {
+          userId?: string | null;
+          query: string;
+          normalizedTopic: string;
+          resultCount?: number;
+          sourcesQueried?: string[];
+        };
+      }) {
+        const row: DiscoverySearchHistoryRow = {
+          id: nextId("dsh"),
+          userId: args.data.userId ?? null,
+          query: args.data.query,
+          normalizedTopic: args.data.normalizedTopic,
+          resultCount: args.data.resultCount ?? 0,
+          sourcesQueried: [...(args.data.sourcesQueried ?? [])],
+          searchedAt: new Date(),
+        };
+        discoverySearchHistories.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: { userId?: string | null };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+      }) {
+        const filtered = discoverySearchHistories.filter((r) => {
+          if (args?.where?.userId !== undefined && r.userId !== args.where.userId) {
+            return false;
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoverySearchHistoryRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) =>
+          args?.select
+            ? pickSelect(r as unknown as Record<string, unknown>, args.select)
+            : { ...r }
+        );
+      },
+    },
+
+    providerCredential: {
+      async findMany(args?: {
+        where?: { userId?: string; projectId?: string; providerSlug?: string };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+        include?: { project?: unknown; provider?: unknown };
+      }) {
+        const filtered = providerCredentials.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId) return false;
+          if (args?.where?.providerSlug && r.providerSlug !== args.where.providerSlug)
+            return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as ProviderCredentialRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const prov = apiProviders.find((p) => p.id === r.providerId);
+          return {
+            ...r,
+            ...(args?.include?.project ? { project: { name: proj?.name ?? "" } } : {}),
+            ...(args?.include?.provider
+              ? {
+                  provider: {
+                    name: prov?.name ?? "",
+                    slug: prov?.slug ?? "",
+                    websiteUrl: prov?.websiteUrl ?? null,
+                    documentationUrl: prov?.documentationUrl ?? null,
+                  },
+                }
+              : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_providerId?: { projectId: string; providerId: string };
+        };
+      }) {
+        const found = providerCredentials.find((r) =>
+          args.where.id
+            ? r.id === args.where.id
+            : args.where.projectId_providerId
+              ? r.projectId === args.where.projectId_providerId.projectId &&
+                r.providerId === args.where.projectId_providerId.providerId
+              : false
+        );
+        return found ? { ...found } : null;
+      },
+      async upsert(args: {
+        where: {
+          projectId_providerId: { projectId: string; providerId: string };
+        };
+        update: Partial<ProviderCredentialRow>;
+        create: Partial<ProviderCredentialRow> & {
+          userId: string;
+          projectId: string;
+          providerId: string;
+          providerSlug: string;
+          credentialType: AuthenticationType;
+          encryptedSecret: string;
+          iv: string;
+          authTag: string;
+          maskedHint: string;
+        };
+      }) {
+        const now = new Date();
+        const existing = providerCredentials.find(
+          (r) =>
+            r.projectId === args.where.projectId_providerId.projectId &&
+            r.providerId === args.where.projectId_providerId.providerId
+        );
+        if (existing) {
+          Object.assign(existing, args.update, { updatedAt: now });
+          return { ...existing };
+        }
+        const row: ProviderCredentialRow = {
+          id: nextId("pcred"),
+          userId: args.create.userId,
+          projectId: args.create.projectId,
+          providerId: args.create.providerId,
+          providerSlug: args.create.providerSlug,
+          label: args.create.label ?? null,
+          credentialType: args.create.credentialType,
+          encryptedSecret: args.create.encryptedSecret,
+          iv: args.create.iv,
+          authTag: args.create.authTag,
+          maskedHint: args.create.maskedHint,
+          lastRotatedAt: args.create.lastRotatedAt ?? now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        providerCredentials.push(row);
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = providerCredentials.findIndex((r) => r.id === args.where.id);
+        if (idx === -1) throw new Error("ProviderCredential not found");
+        const [removed] = providerCredentials.splice(idx, 1);
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiConfiguration: {
+      async findMany(args?: {
+        where?: {
+          userId?: string;
+          projectId?: string;
+          status?: UnifiedApiStatus;
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        select?: Record<string, boolean>;
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const filtered = unifiedApiConfigurations.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId)
+            return false;
+          if (args?.where?.status && r.status !== args.where.status) return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as UnifiedApiConfigurationRow[];
+        return sorted.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const linkedProviders = unifiedApiProviders
+            .filter((p) => p.unifiedApiId === r.id)
+            .sort((a, b) => a.priorityOrder - b.priorityOrder)
+            .map((up) => {
+              const prov = apiProviders.find((p) => p.id === up.providerId);
+              const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+              return {
+                ...up,
+                provider: {
+                  id: prov?.id ?? "",
+                  name: prov?.name ?? "",
+                  slug: prov?.slug ?? "",
+                  accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: prov?.authenticationType ?? "NONE",
+                },
+                catalogEntry: {
+                  id: entry?.id ?? "",
+                  name: entry?.name ?? "",
+                  slug: entry?.slug ?? "",
+                  accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: entry?.authenticationType ?? "NONE",
+                  verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                  documentationUrl: entry?.documentationUrl ?? null,
+                },
+              };
+            });
+          const linkedCaps = unifiedApiCapabilities.filter(
+            (c) => c.unifiedApiId === r.id
+          );
+          return {
+            ...r,
+            ...(args?.include?.project
+              ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+              : {}),
+            ...(args?.include?.providers ? { providers: linkedProviders } : {}),
+            ...(args?.include?.capabilities ? { capabilities: linkedCaps } : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_slug?: { projectId: string; slug: string };
+        };
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const r = unifiedApiConfigurations.find((row) =>
+          args.where.id
+            ? row.id === args.where.id
+            : args.where.projectId_slug
+              ? row.projectId === args.where.projectId_slug.projectId &&
+                row.slug === args.where.projectId_slug.slug
+              : false
+        );
+        if (!r) return null;
+        const proj = projects.find((p) => p.id === r.projectId);
+        const linkedProviders = unifiedApiProviders
+          .filter((p) => p.unifiedApiId === r.id)
+          .sort((a, b) => a.priorityOrder - b.priorityOrder)
+          .map((up) => {
+            const prov = apiProviders.find((p) => p.id === up.providerId);
+            const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+            return {
+              ...up,
+              provider: {
+                id: prov?.id ?? "",
+                name: prov?.name ?? "",
+                slug: prov?.slug ?? "",
+                accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: prov?.authenticationType ?? "NONE",
+              },
+              catalogEntry: {
+                id: entry?.id ?? "",
+                name: entry?.name ?? "",
+                slug: entry?.slug ?? "",
+                accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: entry?.authenticationType ?? "NONE",
+                verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                documentationUrl: entry?.documentationUrl ?? null,
+              },
+            };
+          });
+        const linkedCaps = unifiedApiCapabilities.filter(
+          (c) => c.unifiedApiId === r.id
+        );
+        return {
+          ...r,
+          ...(args.include?.project
+            ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+            : {}),
+          ...(args.include?.providers ? { providers: linkedProviders } : {}),
+          ...(args.include?.capabilities ? { capabilities: linkedCaps } : {}),
+        };
+      },
+      async create(args: {
+        data: Partial<UnifiedApiConfigurationRow> & {
+          userId: string;
+          projectId: string;
+          name: string;
+          slug: string;
+          topic: string;
+        };
+      }) {
+        const now = new Date();
+        const row: UnifiedApiConfigurationRow = {
+          id: nextId("uapi"),
+          userId: args.data.userId,
+          projectId: args.data.projectId,
+          name: args.data.name,
+          slug: args.data.slug,
+          topic: args.data.topic,
+          categorySlug: args.data.categorySlug ?? null,
+          description: args.data.description ?? null,
+          routingStrategy: args.data.routingStrategy ?? "BALANCED",
+          fallbackEnabled: args.data.fallbackEnabled ?? true,
+          maxFallbackAttempts: args.data.maxFallbackAttempts ?? 2,
+          allowPaidProviders: args.data.allowPaidProviders ?? false,
+          allowPotentialOverage: args.data.allowPotentialOverage ?? false,
+          status: args.data.status ?? "ACTIVE",
+          version: args.data.version ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        unifiedApiConfigurations.push(row);
+        return { ...row };
+      },
+      async update(args: {
+        where: { id: string };
+        data: Partial<UnifiedApiConfigurationRow>;
+      }) {
+        const row = unifiedApiConfigurations.find((r) => r.id === args.where.id);
+        if (!row) throw new Error("UnifiedApiConfiguration not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = unifiedApiConfigurations.findIndex(
+          (r) => r.id === args.where.id
+        );
+        if (idx === -1) throw new Error("UnifiedApiConfiguration not found");
+        const [removed] = unifiedApiConfigurations.splice(idx, 1);
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.id) {
+            unifiedApiProviders.splice(i, 1);
+          }
+        }
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.id) {
+            unifiedApiCapabilities.splice(i, 1);
+          }
+        }
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiProvider: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          providerId: string;
+          catalogEntryId: string;
+          priorityOrder?: number;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiProviderRow = {
+          id: nextId("uap"),
+          unifiedApiId: args.data.unifiedApiId,
+          providerId: args.data.providerId,
+          catalogEntryId: args.data.catalogEntryId,
+          priorityOrder: args.data.priorityOrder ?? 0,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiProviders.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiProviders.splice(i, 1);
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+
+    unifiedApiCapability: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          capability: string;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiCapabilityRow = {
+          id: nextId("uac"),
+          unifiedApiId: args.data.unifiedApiId,
+          capability: args.data.capability,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiCapabilities.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiCapabilities.splice(i, 1);
+            count += 1;
+          }
         }
         return { count };
       },
@@ -1848,6 +2850,419 @@ export function createInMemoryPrisma() {
           }
           Object.assign(row, args.data, { updatedAt: new Date() });
           count++;
+        }
+        return { count };
+      },
+    },
+
+    discoverySearchHistory: {
+      async create(args: {
+        data: {
+          userId?: string | null;
+          query: string;
+          normalizedTopic: string;
+          resultCount?: number;
+          sourcesQueried?: string[];
+        };
+      }) {
+        const row: DiscoverySearchHistoryRow = {
+          id: nextId("dsh"),
+          userId: args.data.userId ?? null,
+          query: args.data.query,
+          normalizedTopic: args.data.normalizedTopic,
+          resultCount: args.data.resultCount ?? 0,
+          sourcesQueried: [...(args.data.sourcesQueried ?? [])],
+          searchedAt: new Date(),
+        };
+        discoverySearchHistories.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: { userId?: string | null };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+      }) {
+        const filtered = discoverySearchHistories.filter((r) => {
+          if (args?.where?.userId !== undefined && r.userId !== args.where.userId) {
+            return false;
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoverySearchHistoryRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) =>
+          args?.select
+            ? pickSelect(r as unknown as Record<string, unknown>, args.select)
+            : { ...r }
+        );
+      },
+    },
+
+    providerCredential: {
+      async findMany(args?: {
+        where?: { userId?: string; projectId?: string; providerSlug?: string };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+        include?: { project?: unknown; provider?: unknown };
+      }) {
+        const filtered = providerCredentials.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId) return false;
+          if (args?.where?.providerSlug && r.providerSlug !== args.where.providerSlug)
+            return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as ProviderCredentialRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const prov = apiProviders.find((p) => p.id === r.providerId);
+          return {
+            ...r,
+            ...(args?.include?.project ? { project: { name: proj?.name ?? "" } } : {}),
+            ...(args?.include?.provider
+              ? {
+                  provider: {
+                    name: prov?.name ?? "",
+                    slug: prov?.slug ?? "",
+                    websiteUrl: prov?.websiteUrl ?? null,
+                    documentationUrl: prov?.documentationUrl ?? null,
+                  },
+                }
+              : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_providerId?: { projectId: string; providerId: string };
+        };
+      }) {
+        const found = providerCredentials.find((r) =>
+          args.where.id
+            ? r.id === args.where.id
+            : args.where.projectId_providerId
+              ? r.projectId === args.where.projectId_providerId.projectId &&
+                r.providerId === args.where.projectId_providerId.providerId
+              : false
+        );
+        return found ? { ...found } : null;
+      },
+      async upsert(args: {
+        where: {
+          projectId_providerId: { projectId: string; providerId: string };
+        };
+        update: Partial<ProviderCredentialRow>;
+        create: Partial<ProviderCredentialRow> & {
+          userId: string;
+          projectId: string;
+          providerId: string;
+          providerSlug: string;
+          credentialType: AuthenticationType;
+          encryptedSecret: string;
+          iv: string;
+          authTag: string;
+          maskedHint: string;
+        };
+      }) {
+        const now = new Date();
+        const existing = providerCredentials.find(
+          (r) =>
+            r.projectId === args.where.projectId_providerId.projectId &&
+            r.providerId === args.where.projectId_providerId.providerId
+        );
+        if (existing) {
+          Object.assign(existing, args.update, { updatedAt: now });
+          return { ...existing };
+        }
+        const row: ProviderCredentialRow = {
+          id: nextId("pcred"),
+          userId: args.create.userId,
+          projectId: args.create.projectId,
+          providerId: args.create.providerId,
+          providerSlug: args.create.providerSlug,
+          label: args.create.label ?? null,
+          credentialType: args.create.credentialType,
+          encryptedSecret: args.create.encryptedSecret,
+          iv: args.create.iv,
+          authTag: args.create.authTag,
+          maskedHint: args.create.maskedHint,
+          lastRotatedAt: args.create.lastRotatedAt ?? now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        providerCredentials.push(row);
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = providerCredentials.findIndex((r) => r.id === args.where.id);
+        if (idx === -1) throw new Error("ProviderCredential not found");
+        const [removed] = providerCredentials.splice(idx, 1);
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiConfiguration: {
+      async findMany(args?: {
+        where?: {
+          userId?: string;
+          projectId?: string;
+          status?: UnifiedApiStatus;
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        select?: Record<string, boolean>;
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const filtered = unifiedApiConfigurations.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId)
+            return false;
+          if (args?.where?.status && r.status !== args.where.status) return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as UnifiedApiConfigurationRow[];
+        return sorted.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const linkedProviders = unifiedApiProviders
+            .filter((p) => p.unifiedApiId === r.id)
+            .sort((a, b) => a.priorityOrder - b.priorityOrder)
+            .map((up) => {
+              const prov = apiProviders.find((p) => p.id === up.providerId);
+              const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+              return {
+                ...up,
+                provider: {
+                  id: prov?.id ?? "",
+                  name: prov?.name ?? "",
+                  slug: prov?.slug ?? "",
+                  accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: prov?.authenticationType ?? "NONE",
+                },
+                catalogEntry: {
+                  id: entry?.id ?? "",
+                  name: entry?.name ?? "",
+                  slug: entry?.slug ?? "",
+                  accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: entry?.authenticationType ?? "NONE",
+                  verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                  documentationUrl: entry?.documentationUrl ?? null,
+                },
+              };
+            });
+          const linkedCaps = unifiedApiCapabilities.filter(
+            (c) => c.unifiedApiId === r.id
+          );
+          return {
+            ...r,
+            ...(args?.include?.project
+              ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+              : {}),
+            ...(args?.include?.providers ? { providers: linkedProviders } : {}),
+            ...(args?.include?.capabilities ? { capabilities: linkedCaps } : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_slug?: { projectId: string; slug: string };
+        };
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const r = unifiedApiConfigurations.find((row) =>
+          args.where.id
+            ? row.id === args.where.id
+            : args.where.projectId_slug
+              ? row.projectId === args.where.projectId_slug.projectId &&
+                row.slug === args.where.projectId_slug.slug
+              : false
+        );
+        if (!r) return null;
+        const proj = projects.find((p) => p.id === r.projectId);
+        const linkedProviders = unifiedApiProviders
+          .filter((p) => p.unifiedApiId === r.id)
+          .sort((a, b) => a.priorityOrder - b.priorityOrder)
+          .map((up) => {
+            const prov = apiProviders.find((p) => p.id === up.providerId);
+            const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+            return {
+              ...up,
+              provider: {
+                id: prov?.id ?? "",
+                name: prov?.name ?? "",
+                slug: prov?.slug ?? "",
+                accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: prov?.authenticationType ?? "NONE",
+              },
+              catalogEntry: {
+                id: entry?.id ?? "",
+                name: entry?.name ?? "",
+                slug: entry?.slug ?? "",
+                accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: entry?.authenticationType ?? "NONE",
+                verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                documentationUrl: entry?.documentationUrl ?? null,
+              },
+            };
+          });
+        const linkedCaps = unifiedApiCapabilities.filter(
+          (c) => c.unifiedApiId === r.id
+        );
+        return {
+          ...r,
+          ...(args.include?.project
+            ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+            : {}),
+          ...(args.include?.providers ? { providers: linkedProviders } : {}),
+          ...(args.include?.capabilities ? { capabilities: linkedCaps } : {}),
+        };
+      },
+      async create(args: {
+        data: Partial<UnifiedApiConfigurationRow> & {
+          userId: string;
+          projectId: string;
+          name: string;
+          slug: string;
+          topic: string;
+        };
+      }) {
+        const now = new Date();
+        const row: UnifiedApiConfigurationRow = {
+          id: nextId("uapi"),
+          userId: args.data.userId,
+          projectId: args.data.projectId,
+          name: args.data.name,
+          slug: args.data.slug,
+          topic: args.data.topic,
+          categorySlug: args.data.categorySlug ?? null,
+          description: args.data.description ?? null,
+          routingStrategy: args.data.routingStrategy ?? "BALANCED",
+          fallbackEnabled: args.data.fallbackEnabled ?? true,
+          maxFallbackAttempts: args.data.maxFallbackAttempts ?? 2,
+          allowPaidProviders: args.data.allowPaidProviders ?? false,
+          allowPotentialOverage: args.data.allowPotentialOverage ?? false,
+          status: args.data.status ?? "ACTIVE",
+          version: args.data.version ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        unifiedApiConfigurations.push(row);
+        return { ...row };
+      },
+      async update(args: {
+        where: { id: string };
+        data: Partial<UnifiedApiConfigurationRow>;
+      }) {
+        const row = unifiedApiConfigurations.find((r) => r.id === args.where.id);
+        if (!row) throw new Error("UnifiedApiConfiguration not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = unifiedApiConfigurations.findIndex(
+          (r) => r.id === args.where.id
+        );
+        if (idx === -1) throw new Error("UnifiedApiConfiguration not found");
+        const [removed] = unifiedApiConfigurations.splice(idx, 1);
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.id) {
+            unifiedApiProviders.splice(i, 1);
+          }
+        }
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.id) {
+            unifiedApiCapabilities.splice(i, 1);
+          }
+        }
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiProvider: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          providerId: string;
+          catalogEntryId: string;
+          priorityOrder?: number;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiProviderRow = {
+          id: nextId("uap"),
+          unifiedApiId: args.data.unifiedApiId,
+          providerId: args.data.providerId,
+          catalogEntryId: args.data.catalogEntryId,
+          priorityOrder: args.data.priorityOrder ?? 0,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiProviders.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiProviders.splice(i, 1);
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+
+    unifiedApiCapability: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          capability: string;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiCapabilityRow = {
+          id: nextId("uac"),
+          unifiedApiId: args.data.unifiedApiId,
+          capability: args.data.capability,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiCapabilities.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiCapabilities.splice(i, 1);
+            count += 1;
+          }
         }
         return { count };
       },
@@ -2189,6 +3604,419 @@ export function createInMemoryPrisma() {
           }
           Object.assign(row, args.data, { updatedAt: new Date() });
           count++;
+        }
+        return { count };
+      },
+    },
+
+    discoverySearchHistory: {
+      async create(args: {
+        data: {
+          userId?: string | null;
+          query: string;
+          normalizedTopic: string;
+          resultCount?: number;
+          sourcesQueried?: string[];
+        };
+      }) {
+        const row: DiscoverySearchHistoryRow = {
+          id: nextId("dsh"),
+          userId: args.data.userId ?? null,
+          query: args.data.query,
+          normalizedTopic: args.data.normalizedTopic,
+          resultCount: args.data.resultCount ?? 0,
+          sourcesQueried: [...(args.data.sourcesQueried ?? [])],
+          searchedAt: new Date(),
+        };
+        discoverySearchHistories.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: { userId?: string | null };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+      }) {
+        const filtered = discoverySearchHistories.filter((r) => {
+          if (args?.where?.userId !== undefined && r.userId !== args.where.userId) {
+            return false;
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as DiscoverySearchHistoryRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) =>
+          args?.select
+            ? pickSelect(r as unknown as Record<string, unknown>, args.select)
+            : { ...r }
+        );
+      },
+    },
+
+    providerCredential: {
+      async findMany(args?: {
+        where?: { userId?: string; projectId?: string; providerSlug?: string };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        take?: number;
+        select?: Record<string, boolean>;
+        include?: { project?: unknown; provider?: unknown };
+      }) {
+        const filtered = providerCredentials.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId) return false;
+          if (args?.where?.providerSlug && r.providerSlug !== args.where.providerSlug)
+            return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as ProviderCredentialRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const prov = apiProviders.find((p) => p.id === r.providerId);
+          return {
+            ...r,
+            ...(args?.include?.project ? { project: { name: proj?.name ?? "" } } : {}),
+            ...(args?.include?.provider
+              ? {
+                  provider: {
+                    name: prov?.name ?? "",
+                    slug: prov?.slug ?? "",
+                    websiteUrl: prov?.websiteUrl ?? null,
+                    documentationUrl: prov?.documentationUrl ?? null,
+                  },
+                }
+              : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_providerId?: { projectId: string; providerId: string };
+        };
+      }) {
+        const found = providerCredentials.find((r) =>
+          args.where.id
+            ? r.id === args.where.id
+            : args.where.projectId_providerId
+              ? r.projectId === args.where.projectId_providerId.projectId &&
+                r.providerId === args.where.projectId_providerId.providerId
+              : false
+        );
+        return found ? { ...found } : null;
+      },
+      async upsert(args: {
+        where: {
+          projectId_providerId: { projectId: string; providerId: string };
+        };
+        update: Partial<ProviderCredentialRow>;
+        create: Partial<ProviderCredentialRow> & {
+          userId: string;
+          projectId: string;
+          providerId: string;
+          providerSlug: string;
+          credentialType: AuthenticationType;
+          encryptedSecret: string;
+          iv: string;
+          authTag: string;
+          maskedHint: string;
+        };
+      }) {
+        const now = new Date();
+        const existing = providerCredentials.find(
+          (r) =>
+            r.projectId === args.where.projectId_providerId.projectId &&
+            r.providerId === args.where.projectId_providerId.providerId
+        );
+        if (existing) {
+          Object.assign(existing, args.update, { updatedAt: now });
+          return { ...existing };
+        }
+        const row: ProviderCredentialRow = {
+          id: nextId("pcred"),
+          userId: args.create.userId,
+          projectId: args.create.projectId,
+          providerId: args.create.providerId,
+          providerSlug: args.create.providerSlug,
+          label: args.create.label ?? null,
+          credentialType: args.create.credentialType,
+          encryptedSecret: args.create.encryptedSecret,
+          iv: args.create.iv,
+          authTag: args.create.authTag,
+          maskedHint: args.create.maskedHint,
+          lastRotatedAt: args.create.lastRotatedAt ?? now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        providerCredentials.push(row);
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = providerCredentials.findIndex((r) => r.id === args.where.id);
+        if (idx === -1) throw new Error("ProviderCredential not found");
+        const [removed] = providerCredentials.splice(idx, 1);
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiConfiguration: {
+      async findMany(args?: {
+        where?: {
+          userId?: string;
+          projectId?: string;
+          status?: UnifiedApiStatus;
+        };
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        select?: Record<string, boolean>;
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const filtered = unifiedApiConfigurations.filter((r) => {
+          if (args?.where?.userId && r.userId !== args.where.userId) return false;
+          if (args?.where?.projectId && r.projectId !== args.where.projectId)
+            return false;
+          if (args?.where?.status && r.status !== args.where.status) return false;
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy
+        ) as unknown as UnifiedApiConfigurationRow[];
+        return sorted.map((r) => {
+          if (args?.select) {
+            return pickSelect(r as unknown as Record<string, unknown>, args.select);
+          }
+          const proj = projects.find((p) => p.id === r.projectId);
+          const linkedProviders = unifiedApiProviders
+            .filter((p) => p.unifiedApiId === r.id)
+            .sort((a, b) => a.priorityOrder - b.priorityOrder)
+            .map((up) => {
+              const prov = apiProviders.find((p) => p.id === up.providerId);
+              const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+              return {
+                ...up,
+                provider: {
+                  id: prov?.id ?? "",
+                  name: prov?.name ?? "",
+                  slug: prov?.slug ?? "",
+                  accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: prov?.authenticationType ?? "NONE",
+                },
+                catalogEntry: {
+                  id: entry?.id ?? "",
+                  name: entry?.name ?? "",
+                  slug: entry?.slug ?? "",
+                  accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                  authenticationType: entry?.authenticationType ?? "NONE",
+                  verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                  documentationUrl: entry?.documentationUrl ?? null,
+                },
+              };
+            });
+          const linkedCaps = unifiedApiCapabilities.filter(
+            (c) => c.unifiedApiId === r.id
+          );
+          return {
+            ...r,
+            ...(args?.include?.project
+              ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+              : {}),
+            ...(args?.include?.providers ? { providers: linkedProviders } : {}),
+            ...(args?.include?.capabilities ? { capabilities: linkedCaps } : {}),
+          };
+        });
+      },
+      async findUnique(args: {
+        where: {
+          id?: string;
+          projectId_slug?: { projectId: string; slug: string };
+        };
+        include?: {
+          project?: unknown;
+          providers?: unknown;
+          capabilities?: unknown;
+        };
+      }) {
+        const r = unifiedApiConfigurations.find((row) =>
+          args.where.id
+            ? row.id === args.where.id
+            : args.where.projectId_slug
+              ? row.projectId === args.where.projectId_slug.projectId &&
+                row.slug === args.where.projectId_slug.slug
+              : false
+        );
+        if (!r) return null;
+        const proj = projects.find((p) => p.id === r.projectId);
+        const linkedProviders = unifiedApiProviders
+          .filter((p) => p.unifiedApiId === r.id)
+          .sort((a, b) => a.priorityOrder - b.priorityOrder)
+          .map((up) => {
+            const prov = apiProviders.find((p) => p.id === up.providerId);
+            const entry = apiCatalogEntries.find((e) => e.id === up.catalogEntryId);
+            return {
+              ...up,
+              provider: {
+                id: prov?.id ?? "",
+                name: prov?.name ?? "",
+                slug: prov?.slug ?? "",
+                accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: prov?.authenticationType ?? "NONE",
+              },
+              catalogEntry: {
+                id: entry?.id ?? "",
+                name: entry?.name ?? "",
+                slug: entry?.slug ?? "",
+                accessType: entry?.accessType ?? "PUBLIC_NO_KEY",
+                authenticationType: entry?.authenticationType ?? "NONE",
+                verificationStatus: entry?.verificationStatus ?? "UNVERIFIED",
+                documentationUrl: entry?.documentationUrl ?? null,
+              },
+            };
+          });
+        const linkedCaps = unifiedApiCapabilities.filter(
+          (c) => c.unifiedApiId === r.id
+        );
+        return {
+          ...r,
+          ...(args.include?.project
+            ? { project: { id: proj?.id ?? "", name: proj?.name ?? "" } }
+            : {}),
+          ...(args.include?.providers ? { providers: linkedProviders } : {}),
+          ...(args.include?.capabilities ? { capabilities: linkedCaps } : {}),
+        };
+      },
+      async create(args: {
+        data: Partial<UnifiedApiConfigurationRow> & {
+          userId: string;
+          projectId: string;
+          name: string;
+          slug: string;
+          topic: string;
+        };
+      }) {
+        const now = new Date();
+        const row: UnifiedApiConfigurationRow = {
+          id: nextId("uapi"),
+          userId: args.data.userId,
+          projectId: args.data.projectId,
+          name: args.data.name,
+          slug: args.data.slug,
+          topic: args.data.topic,
+          categorySlug: args.data.categorySlug ?? null,
+          description: args.data.description ?? null,
+          routingStrategy: args.data.routingStrategy ?? "BALANCED",
+          fallbackEnabled: args.data.fallbackEnabled ?? true,
+          maxFallbackAttempts: args.data.maxFallbackAttempts ?? 2,
+          allowPaidProviders: args.data.allowPaidProviders ?? false,
+          allowPotentialOverage: args.data.allowPotentialOverage ?? false,
+          status: args.data.status ?? "ACTIVE",
+          version: args.data.version ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        unifiedApiConfigurations.push(row);
+        return { ...row };
+      },
+      async update(args: {
+        where: { id: string };
+        data: Partial<UnifiedApiConfigurationRow>;
+      }) {
+        const row = unifiedApiConfigurations.find((r) => r.id === args.where.id);
+        if (!row) throw new Error("UnifiedApiConfiguration not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
+        return { ...row };
+      },
+      async delete(args: { where: { id: string } }) {
+        const idx = unifiedApiConfigurations.findIndex(
+          (r) => r.id === args.where.id
+        );
+        if (idx === -1) throw new Error("UnifiedApiConfiguration not found");
+        const [removed] = unifiedApiConfigurations.splice(idx, 1);
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.id) {
+            unifiedApiProviders.splice(i, 1);
+          }
+        }
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.id) {
+            unifiedApiCapabilities.splice(i, 1);
+          }
+        }
+        return { ...removed! };
+      },
+    },
+
+    unifiedApiProvider: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          providerId: string;
+          catalogEntryId: string;
+          priorityOrder?: number;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiProviderRow = {
+          id: nextId("uap"),
+          unifiedApiId: args.data.unifiedApiId,
+          providerId: args.data.providerId,
+          catalogEntryId: args.data.catalogEntryId,
+          priorityOrder: args.data.priorityOrder ?? 0,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiProviders.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiProviders.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiProviders[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiProviders.splice(i, 1);
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+
+    unifiedApiCapability: {
+      async create(args: {
+        data: {
+          unifiedApiId: string;
+          capability: string;
+          enabled?: boolean;
+        };
+      }) {
+        const row: UnifiedApiCapabilityRow = {
+          id: nextId("uac"),
+          unifiedApiId: args.data.unifiedApiId,
+          capability: args.data.capability,
+          enabled: args.data.enabled ?? true,
+          createdAt: new Date(),
+        };
+        unifiedApiCapabilities.push(row);
+        return { ...row };
+      },
+      async deleteMany(args: { where: { unifiedApiId: string } }) {
+        let count = 0;
+        for (let i = unifiedApiCapabilities.length - 1; i >= 0; i -= 1) {
+          if (unifiedApiCapabilities[i]!.unifiedApiId === args.where.unifiedApiId) {
+            unifiedApiCapabilities.splice(i, 1);
+            count += 1;
+          }
         }
         return { count };
       },

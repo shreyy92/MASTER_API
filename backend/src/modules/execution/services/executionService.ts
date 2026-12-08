@@ -19,6 +19,7 @@ import {
 } from "../security/executionSecurity";
 import type { ExecutableCatalogSummary } from "../types/executionTypes";
 import { ExecutionUsageService } from "../usage/executionUsageService";
+import { createProviderCredentialService } from "../../credentials/providerCredentialService";
 import { ExecutionPolicyService } from "./executionPolicyService";
 
 export interface ExecuteGatewayInput {
@@ -79,6 +80,7 @@ export function createExecutionService(deps: ExecutionServiceDeps = {}) {
     deps.configService ?? new ProviderConfigurationService(deps.secretResolver);
   const policyService = new ExecutionPolicyService(db);
   const usageService = new ExecutionUsageService(db);
+  const credentialService = createProviderCredentialService(db);
   const normalizer = new ResponseNormalizer();
   const rateLimiter = deps.rateLimiter ?? new ExecutionRateLimiter();
 
@@ -209,8 +211,17 @@ export function createExecutionService(deps: ExecutionServiceDeps = {}) {
         const validatedParams = operationConfig.validateParams(input.parameters);
         const sanitizedHeaders = sanitizeDeveloperHeaders(input.headers);
 
-        // 5. Resolve server-side provider credential securely (never leaked!)
-        const resolvedSecret = configService.resolveCredentialOrThrow(config);
+        // 5. Resolve project-scoped encrypted credential first, then fallback to server env
+        let resolvedSecret: string | null = null;
+        if (config.credential.type !== "NONE") {
+          const projectSecret =
+            await credentialService.resolveDecryptedSecretForProject(
+              input.apiKeyContext.projectId,
+              config.providerSlug
+            );
+          resolvedSecret =
+            projectSecret ?? configService.resolveCredentialOrThrow(config);
+        }
 
         // 6. Execute via vetted adapter & SSRF-protected safe fetcher
         const execResult = await adapter.execute(

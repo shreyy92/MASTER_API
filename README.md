@@ -154,25 +154,51 @@ Always encrypt backups at rest outside the repository directory and test restore
 
 ---
 
-## 8. Test Suites
+## 8. Test & Build Suites
 
 ```bash
-# Mocked unit, gateway & security tests (no live PostgreSQL required)
-npm --prefix backend test
+# Unified typecheck, backend mocked tests, and frontend apiClient tests
+npm test
+
+# Unified production build (backend + Next.js frontend)
+npm run build
+
+# Start both PostgreSQL check + backend (:4000) + frontend (:3000)
+npm run dev
+
+# Start/stop/inspect Docker PostgreSQL container
+npm run db:up
+npm run db:status
+npm run db:down
 
 # Real PostgreSQL persistence & concurrency suite (requires healthy PG + master_api_test)
 npm --prefix backend run test:pg
-
-# Backend & frontend typecheck + frontend unit tests
-npm --prefix backend run typecheck
-npm run typecheck
-node --import ./backend/node_modules/tsx/dist/loader.mjs --test tests/apiClient.test.mjs
 ```
 
 ---
 
-## 9. Known Limitations
+## 9. Intelligent Discovery, Encrypted Provider Keys & Unified API Builder
+
+### Three Distinct Platform Concepts
+| Concept | Endpoint / Page | Purpose |
+|---|---|---|
+| **MASTER_API Platform API Key** (`ma_live_...`) | `/keys`, `/api/v1/keys` | Authenticates your application calls into `/api/v1/execute`, `/api/v1/route`, and `/api/v1/unified/:topic/:capability`. |
+| **Third-Party Provider Credential** | `/credentials`, `/api/v1/credentials` | Your own official API keys from providers (OpenWeatherMap, OpenAI, Stripe, DeepL, CoinGecko, ExchangeRate-API, etc.), encrypted at rest per project using **AES-256-GCM** and never re-displayed raw. |
+| **Unified API Configuration** | `/unified-apis`, `POST /api/v1/unified/:topicSlug/:capability` | Combines multiple verified providers for a domain/topic under one versioned unified gateway endpoint with routing strategies, automatic fallback, circuit breakers, and paid-consent gates. |
+
+### Discovery Search & Free-to-Paid Comparison
+- Query `GET /api/v1/discovery/search?q=<topic>` across both the verified PostgreSQL catalogue (`MASTER_API Verified Catalogue`) and external public directories (`APIs.guru`, `Public APIs GitHub`) with domain synonyms, 10-minute external caching, and graceful partial-result degradation (`partialResults: true`).
+- Results separate **Verified Catalogue Providers** (executable/bundleable in Unified APIs) from **Unverified External Candidates** (`verificationStatus: "UNVERIFIED"`), and expose free-tier/rate-limit/paid-plan comparisons plus official credential signup instructions.
+
+### Local Dev & LAN Access Troubleshooting
+- Ensure Docker Desktop / PostgreSQL is running (`npm run db:up`), then start both servers via `npm run dev`. Do not run `next dev` alone without the backend on port `4000`, or browser requests to `POST /api/v1/auth/register` will fail with `Failed to fetch`.
+- `backend/.env` supports comma-separated `CORS_ORIGIN` (`http://localhost:3000,http://127.0.0.1:3000`) plus `CORS_ALLOW_LOCAL_LAN=true` (non-production only) for private LAN dev origins such as `http://192.168.56.1:3000`. Production strictly rejects wildcard `*` and disables local LAN origin matching.
+- Configure `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` in production (`>= 32` chars) to encrypt third-party provider credentials independently of `API_KEY_HMAC_SECRET`.
+
+---
+
+## 10. Known Limitations
 
 - **Password-reset email delivery:** Token creation/rotation and hashing are persisted cleanly, and `/auth/forgot-password` accurately reports `emailDeliveryConfigured: false`; no external SMTP/transactional email provider is active until configured by the operator.
 - **Single-instance HTTP rate-limit store:** `RATE_LIMIT_STORE=memory` operates per process; multi-replica production deployments require attaching a shared Redis store adapter (`REDIS_URL`).
-- **Paid upstream providers:** External keyed/paid providers (`OpenWeatherMap`, `OpenAI`, `GitHub`, `Resend`) remain disabled/unconfigured until you populate server-side API credentials in `.env`.
+- **Paid / Keyed upstream providers:** External keyed/paid providers (`OpenWeatherMap`, `OpenAI`, `GitHub`, `Resend`, `Stripe`, `DeepL`) remain unused unless you store project-scoped credentials in `/credentials` (or `.env`) and explicitly enable paid consent where required.

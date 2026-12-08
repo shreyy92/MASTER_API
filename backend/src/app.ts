@@ -16,6 +16,19 @@ import { createV1Router } from "./routes";
 import { getLivenessStatus } from "./services/healthService";
 import { ApiError } from "./utils/ApiError";
 
+const LOCAL_LAN_ORIGIN_RE =
+  /^https?:\/\/(localhost|127\.0\.0\.1|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(:\d{1,5})?$/i;
+
+export function isAllowedCorsOrigin(origin: string): boolean {
+  if (env.corsOrigins.includes(origin)) {
+    return true;
+  }
+  if (env.allowLocalLanCors && LOCAL_LAN_ORIGIN_RE.test(origin)) {
+    return true;
+  }
+  return false;
+}
+
 export interface CreateAppOptions {
   db?: PrismaClient;
   authLimiter?: RequestHandler;
@@ -42,7 +55,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || env.corsOrigins.includes(origin)) {
+        if (!origin || isAllowedCorsOrigin(origin)) {
           callback(null, true);
           return;
         }

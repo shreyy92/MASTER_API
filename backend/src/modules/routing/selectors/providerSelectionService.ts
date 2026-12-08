@@ -41,7 +41,8 @@ export class ProviderSelectionService {
 
   public async evaluateAndRankCandidates(
     capabilityDef: CapabilityDefinition,
-    request: RouteRequestInput
+    request: RouteRequestInput,
+    options: { projectCredentialSlugs?: Set<string> } = {}
   ): Promise<{
     eligibleCandidates: RoutingCandidateEvaluation[];
     allEvaluations: RoutingCandidateEvaluation[];
@@ -105,7 +106,10 @@ export class ProviderSelectionService {
         this.configService.getOperationOrThrow(cfg, binding.operation);
         this.registry.resolveAdapterOrThrow(cfg.providerSlug, binding.operation);
         configValid = cfg.providerSlug === entry.provider.slug;
-        credentialsConfigured = this.configService.isCredentialConfigured(cfg);
+        credentialsConfigured =
+          cfg.credential.type === "NONE" ||
+          Boolean(options.projectCredentialSlugs?.has(entry.provider.slug)) ||
+          this.configService.isCredentialConfigured(cfg);
         operationSupported = true;
       } catch {
         configValid = false;

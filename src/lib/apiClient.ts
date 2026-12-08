@@ -4,11 +4,35 @@ const DEFAULT_API_BASE_URL = "http://localhost:4000/api/v1";
 const DEFAULT_TIMEOUT_MS = 8000;
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+const LOCAL_OR_PRIVATE_HOST_RE =
+  /^(localhost|127\.0\.0\.1|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/i;
+
 export function getApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   const base =
     configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL;
-  return base.replace(/\/+$/, "");
+  const trimmed = base.replace(/\/+$/, "");
+
+  // When running in browser on 127.0.0.1 or a local LAN IP (e.g. 192.168.56.1:3000),
+  // align loopback API host to window.location.hostname so cookies & CORS match cleanly.
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    try {
+      const parsed = new URL(trimmed);
+      const browserHost = window.location.hostname;
+      if (
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+        LOCAL_OR_PRIVATE_HOST_RE.test(browserHost) &&
+        parsed.hostname !== browserHost
+      ) {
+        parsed.hostname = browserHost;
+        return parsed.toString().replace(/\/+$/, "");
+      }
+    } catch {
+      // Keep trimmed configured value if URL parsing fails
+    }
+  }
+
+  return trimmed;
 }
 
 function readCookie(name: string): string | null {
@@ -166,7 +190,7 @@ export async function apiRequest<T>(
     throw new ApiClientError(
       0,
       "NETWORK_ERROR",
-      err instanceof Error ? err.message : "Unable to reach MASTER_API backend"
+      `Unable to reach MASTER_API backend (${getApiBaseUrl()}). Verify the backend server is running and CORS allows this origin.`
     );
   } finally {
     clearTimeout(timer);

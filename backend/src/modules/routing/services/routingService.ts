@@ -6,6 +6,7 @@ import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
 import { logger } from "../../../utils/logger";
 import type { SafeFetchOptions } from "../../discovery/types/discoveryTypes";
+import { createProviderCredentialService } from "../../credentials/providerCredentialService";
 import { executionError } from "../../execution/errors/executionErrors";
 import {
   ProviderConfigurationService,
@@ -53,6 +54,7 @@ export function createRoutingService(deps: RoutingServiceDeps = {}) {
     });
 
   const capabilityService = new CapabilityMatchingService();
+  const credentialService = createProviderCredentialService(db);
   const healthService =
     deps.healthService ??
     new ProviderHealthService(db, deps.circuitBreakerConfig);
@@ -178,8 +180,16 @@ export function createRoutingService(deps: RoutingServiceDeps = {}) {
         );
 
         // 2. Discover, evaluate eligibility, quota, cost, health, and score
+        const projectCredentialSlugs =
+          await credentialService.resolveProjectCredentialSlugs(
+            request.apiKeyContext.projectId
+          );
         const { eligibleCandidates, allEvaluations } =
-          await selectionService.evaluateAndRankCandidates(capabilityDef, request);
+          await selectionService.evaluateAndRankCandidates(
+            capabilityDef,
+            request,
+            { projectCredentialSlugs }
+          );
 
         if (eligibleCandidates.length === 0) {
           selectionService.throwNoEligibleProviderError(

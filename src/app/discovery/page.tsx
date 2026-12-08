@@ -1,5 +1,5 @@
-import { ApiDiscoveryWorkspace } from "@/features/discovery/ApiDiscoveryWorkspace";
+import { EnhancedDiscoveryWorkspace } from "@/features/discovery/EnhancedDiscoveryWorkspace";
 
 export default function DiscoveryPage() {
-  return <ApiDiscoveryWorkspace />;
+  return <EnhancedDiscoveryWorkspace />;
 }

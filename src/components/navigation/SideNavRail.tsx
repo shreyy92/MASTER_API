@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   Activity,
   BookOpen,
+  Boxes,
   Compass,
   FolderKanban,
   History,
@@ -13,6 +14,7 @@ import {
   LogIn,
   LogOut,
   Settings,
+  ShieldCheck,
   Terminal,
   X,
 } from "lucide-react";
@@ -30,8 +32,10 @@ const NAV_ICONS: Record<NavIconName, ComponentType<{ className?: string }>> = {
   "layout-dashboard": LayoutDashboard,
   "folder-kanban": FolderKanban,
   compass: Compass,
+  boxes: Boxes,
   layers: Layers,
   "key-round": KeyRound,
+  "shield-check": ShieldCheck,
   terminal: Terminal,
   activity: Activity,
   history: History,

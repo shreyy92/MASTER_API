@@ -269,7 +269,30 @@ Authorization: Bearer ma_live_<prefix>_<secret>
 
       <GlassCard className="space-y-3 p-6">
         <h2 className="text-[16px] font-semibold text-white">
-          5. Standardized Error Codes
+          5. Unified Topic Endpoints & Provider Credentials
+        </h2>
+        <p className="text-[13px] text-[#8C8C8C]">
+          Bundle multiple verified providers under{" "}
+          <code className="font-mono text-white">/unified-apis</code> and invoke
+          your custom topic gateway with a{" "}
+          <code className="font-mono text-white">ma_live_...</code> key via{" "}
+          <code className="font-mono text-[#2F6BFF]">
+            POST /api/v1/unified/:topicSlug/:capability
+          </code>
+          . Manage encrypted project-scoped third-party keys at{" "}
+          <code className="font-mono text-white">/credentials</code>.
+        </p>
+        <pre className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#0B0B0F] p-4 font-mono text-[12px] text-[#D4D4D4]">
+{`curl -X POST http://localhost:4000/api/v1/unified/weather/weather.current \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer ma_live_YOUR_PROJECT_KEY" \\
+  -d '{ "parameters": { "latitude": 40.7128, "longitude": -74.006 } }'`}
+        </pre>
+      </GlassCard>
+
+      <GlassCard className="space-y-3 p-6">
+        <h2 className="text-[16px] font-semibold text-white">
+          6. Standardized Error Codes
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-[12.5px]">

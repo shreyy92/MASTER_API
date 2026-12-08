@@ -99,6 +99,9 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
           where: { id: { in: createdRunIds } },
         });
       }
+      await prismaA.discoverySearchHistory.deleteMany({
+        where: { query: { contains: runId } },
+      });
       await prismaA.user.deleteMany({
         where: { email: { in: [emailA, emailB] } },
       });
@@ -465,9 +468,9 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
   const catalogBody = (await catalogRes.json()) as {
     data: { items: unknown[]; pagination: { total: number } };
   };
-  assert.equal(catsBody.data.items.length, 8);
-  assert.ok(provsBody.data.items.length >= 13);
-  assert.ok(catalogBody.data.pagination.total >= 15);
+  assert.equal(catsBody.data.items.length, 10);
+  assert.ok(provsBody.data.items.length >= 17);
+  assert.ok(catalogBody.data.pagination.total >= 19);
   const omProvider = provsBody.data.items.find((p) => p.slug === "open-meteo");
   assert.ok(omProvider && omProvider.categories.length >= 1);
 
@@ -879,4 +882,111 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
     consent: { allowPaidProvider: false, allowPotentialOverage: true },
   });
   assert.equal(overageAllowed.eligibleUnderConsent, true);
+
+  // -------------------------------------------------------------------------
+  // 8. DISCOVERY SEARCH HISTORY, ENCRYPTED PROVIDER CREDENTIALS & UNIFIED API PERSISTENCE
+  // -------------------------------------------------------------------------
+  const searchRes = await fetch(
+    `${baseUrl}/discovery/search?q=${encodeURIComponent(`Weather ${runId}`)}&includeExternal=false`,
+    { headers: { cookie: cookieHeader(jarA) } }
+  );
+  assert.equal(searchRes.status, 200);
+  const pgSearchRows = await prismaB.discoverySearchHistory.findMany({
+    where: { query: `Weather ${runId}` },
+  });
+  assert.equal(pgSearchRows.length, 1);
+
+  const saveCredRes = await fetch(`${baseUrl}/credentials`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: cookieHeader(jarA),
+      "x-csrf-token": jarA["ma_csrf_token"]!,
+    },
+    body: JSON.stringify({
+      projectId: projectIdA,
+      providerSlug: "openweathermap",
+      label: "PG OpenWeather Key",
+      secret: "owm_pg_encrypted_secret_value_1234",
+    }),
+  });
+  assert.equal(saveCredRes.status, 201);
+  const savedCred = (await saveCredRes.json()) as {
+    data: { credential: { id: string } };
+  };
+  const persistedCred = await prismaB.providerCredential.findUnique({
+    where: { id: savedCred.data.credential.id },
+  });
+  assert.ok(persistedCred);
+  assert.notEqual(persistedCred.encryptedSecret, "owm_pg_encrypted_secret_value_1234");
+
+  // User B cannot read User A's credentials
+  const userBCredRes = await fetch(
+    `${baseUrl}/credentials?projectId=${projectIdA}`,
+    { headers: { cookie: cookieHeader(jarB) } }
+  );
+  assert.equal(userBCredRes.status, 403);
+
+  // Create multi-provider Unified Weather API persisted in PostgreSQL
+  const unifiedRes = await fetch(`${baseUrl}/unified-apis`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: cookieHeader(jarA),
+      "x-csrf-token": jarA["ma_csrf_token"]!,
+    },
+    body: JSON.stringify({
+      projectId: projectIdA,
+      name: `PG Unified Weather ${runId}`,
+      topic: "Weather",
+      slug: `weather-${runId}`,
+      providers: [
+        { catalogSlug: "open-meteo-weather-forecast", priorityOrder: 0 },
+        { catalogSlug: "openweathermap-current-weather", priorityOrder: 1 },
+      ],
+      capabilities: ["weather.current"],
+      routingStrategy: "USER_PREFERRED",
+      fallbackEnabled: true,
+      maxFallbackAttempts: 2,
+      allowPaidProviders: false,
+      allowPotentialOverage: false,
+    }),
+  });
+  assert.equal(unifiedRes.status, 201);
+  const unifiedBody = (await unifiedRes.json()) as {
+    data: { unifiedApi: { id: string; slug: string } };
+  };
+  const persistedUnified = await prismaB.unifiedApiConfiguration.findUnique({
+    where: { id: unifiedBody.data.unifiedApi.id },
+    include: { providers: true, capabilities: true },
+  });
+  assert.ok(persistedUnified);
+  assert.equal(persistedUnified.providers.length, 2);
+  assert.equal(persistedUnified.capabilities.length, 1);
+
+  // Runtime execution through Unified API with fallback (open-meteo unavailable -> OpenWeather)
+  openMeteoMode = "unavailable";
+  openWeatherMode = "ok";
+  await prismaA.providerCircuitBreaker.deleteMany({});
+  const unifiedExecRes = await fetch(
+    `${baseUrl}/unified/weather-${runId}/weather.current`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${rawKeyA}`,
+      },
+      body: JSON.stringify({
+        parameters: { latitude: 35.6762, longitude: 139.6503 },
+      }),
+    }
+  );
+  assert.equal(unifiedExecRes.status, 200);
+  const unifiedExecBody = (await unifiedExecRes.json()) as {
+    meta: { selectedProvider: string; fallbackUsed: boolean };
+    unifiedApi: { slug: string };
+  };
+  assert.equal(unifiedExecBody.unifiedApi.slug, `weather-${runId}`);
+  assert.equal(unifiedExecBody.meta.selectedProvider, "openweathermap");
+  assert.equal(unifiedExecBody.meta.fallbackUsed, true);
 });

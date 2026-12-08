@@ -323,3 +323,67 @@ test("Frontend routeCapabilityApi sends Bearer key and parses routing envelope a
     server.close();
   }
 });
+
+test("Frontend getApiBaseUrl aligns loopback API host to local LAN browser hostname and search/unified URLs format cleanly", async () => {
+  const { getApiBaseUrl } = await import("../src/lib/apiClient.ts");
+  const prevWindow = globalThis.window;
+  process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost:4000/api/v1";
+
+  try {
+    globalThis.window = {
+      location: {
+        hostname: "192.168.56.1",
+        protocol: "http:",
+      },
+    };
+    assert.equal(getApiBaseUrl(), "http://192.168.56.1:4000/api/v1");
+
+    globalThis.window = {
+      location: {
+        hostname: "127.0.0.1",
+        protocol: "http:",
+      },
+    };
+    assert.equal(getApiBaseUrl(), "http://127.0.0.1:4000/api/v1");
+  } finally {
+    globalThis.window = prevWindow;
+  }
+
+  const seenUrls = [];
+  const server = http.createServer((req, res) => {
+    seenUrls.push(req.url ?? "");
+    res.setHeader("Content-Type", "application/json");
+    res.statusCode = 200;
+    res.end(
+      JSON.stringify({
+        success: true,
+        data: {
+          query: "Weather API",
+          items: [],
+          pagination: { page: 1, limit: 12, total: 0, totalPages: 0 },
+          sources: [],
+          partialResults: false,
+        },
+        message: "OK",
+      })
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  process.env.NEXT_PUBLIC_API_BASE_URL = `http://127.0.0.1:${addr.port}/api/v1`;
+
+  try {
+    const svc = await import("../src/services/backendApiService.ts");
+    await svc.searchDiscoveryApis({
+      q: "Weather API",
+      noKeyOnly: true,
+      includeExternal: false,
+    });
+    assert.ok(seenUrls[0]?.startsWith("/api/v1/discovery/search?"));
+    assert.ok(seenUrls[0]?.includes("q=Weather+API"));
+    assert.ok(seenUrls[0]?.includes("noKeyOnly=true"));
+  } finally {
+    server.close();
+  }
+});

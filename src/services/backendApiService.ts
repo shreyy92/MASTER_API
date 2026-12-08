@@ -13,14 +13,19 @@ import type {
   CatalogEntryItem,
   CreatedApiKeyPayload,
   DatabaseHealthData,
+  DiscoverySearchPayload,
+  DiscoverySearchesPayload,
   DiscoverySourceItem,
   DiscoveryStatusSnapshot,
+  DynamicCategorySummaryItem,
   ExecutableCatalogItem,
   ExecutionSuccessEnvelope,
   PaginatedResult,
   ProjectItem,
   ProviderAccessType,
   ProviderComparisonPayload,
+  ProviderCredentialDto,
+  ProviderCredentialSetupItem,
   ProviderHealthOverviewItem,
   ProviderStatus,
   RotatedApiKeyPayload,
@@ -28,6 +33,10 @@ import type {
   RoutingAnalyticsPayload,
   RoutingCapabilityItem,
   RoutingStrategy,
+  UnifiedApiConfigurationDto,
+  UnifiedApiStatus,
+  UnifiedPreviewPayload,
+  UnifiedRuntimeEnvelope,
   UsageSummaryPayload,
 } from "@/types/api";
 
@@ -523,4 +532,239 @@ export async function rotateApiKey(
       body: input ?? {},
     }
   );
+}
+
+// Intelligent Multi-Source Discovery Search
+export interface SearchDiscoveryParams {
+  q?: string;
+  category?: string;
+  accessType?: ProviderAccessType;
+  noKeyOnly?: boolean;
+  freeOnly?: boolean;
+  freeTierOnly?: boolean;
+  paidOnly?: boolean;
+  authRequired?: boolean;
+  authType?: AuthenticationType;
+  verifiedOnly?: boolean;
+  format?: string;
+  feature?: string;
+  region?: string;
+  includeExternal?: boolean;
+  sortBy?: "relevance" | "accessType" | "name" | "lastVerifiedAt";
+  sortOrder?: "asc" | "desc";
+  page?: number;
+  limit?: number;
+}
+
+export async function searchDiscoveryApis(
+  params: SearchDiscoveryParams = {}
+): Promise<DiscoverySearchPayload> {
+  const qs = buildQueryString({
+    q: params.q,
+    category: params.category,
+    accessType: params.accessType,
+    noKeyOnly: params.noKeyOnly !== undefined ? String(params.noKeyOnly) : undefined,
+    freeOnly: params.freeOnly !== undefined ? String(params.freeOnly) : undefined,
+    freeTierOnly:
+      params.freeTierOnly !== undefined ? String(params.freeTierOnly) : undefined,
+    paidOnly: params.paidOnly !== undefined ? String(params.paidOnly) : undefined,
+    authRequired:
+      params.authRequired !== undefined ? String(params.authRequired) : undefined,
+    authType: params.authType,
+    verifiedOnly:
+      params.verifiedOnly !== undefined ? String(params.verifiedOnly) : undefined,
+    format: params.format,
+    feature: params.feature,
+    region: params.region,
+    includeExternal:
+      params.includeExternal !== undefined
+        ? String(params.includeExternal)
+        : undefined,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
+    page: params.page,
+    limit: params.limit,
+  });
+  return apiRequest<DiscoverySearchPayload>(`/discovery/search${qs}`);
+}
+
+export async function fetchDiscoverySearches(): Promise<DiscoverySearchesPayload> {
+  return apiRequest<DiscoverySearchesPayload>("/discovery/searches");
+}
+
+export async function fetchDynamicDiscoveryCategories(): Promise<{
+  items: DynamicCategorySummaryItem[];
+}> {
+  return apiRequest<{ items: DynamicCategorySummaryItem[] }>(
+    "/discovery/categories"
+  );
+}
+
+// Project-Scoped Encrypted Third-Party Provider Credentials
+export async function fetchProjectProviderCredentials(
+  projectId?: string
+): Promise<{ items: ProviderCredentialDto[] }> {
+  const qs = buildQueryString({ projectId });
+  return apiRequest<{ items: ProviderCredentialDto[] }>(`/credentials${qs}`);
+}
+
+export async function fetchProviderCredentialSetupOverview(
+  projectId: string
+): Promise<{ items: ProviderCredentialSetupItem[] }> {
+  const qs = buildQueryString({ projectId });
+  return apiRequest<{ items: ProviderCredentialSetupItem[] }>(
+    `/credentials/providers${qs}`
+  );
+}
+
+export async function saveProviderCredential(input: {
+  projectId: string;
+  providerSlug: string;
+  label?: string;
+  secret: string;
+}): Promise<{ credential: ProviderCredentialDto }> {
+  return apiRequest<{ credential: ProviderCredentialDto }>("/credentials", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function deleteProviderCredential(
+  id: string
+): Promise<{ deleted: true; id: string }> {
+  return apiRequest<{ deleted: true; id: string }>(
+    `/credentials/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+// Unified API Builder & Runtime Endpoints
+export async function previewUnifiedBuilder(params: {
+  projectId: string;
+  catalogSlugs: string[];
+}): Promise<UnifiedPreviewPayload> {
+  const qs = buildQueryString({
+    projectId: params.projectId,
+    catalogSlugs: params.catalogSlugs.join(","),
+  });
+  return apiRequest<UnifiedPreviewPayload>(`/unified-apis/preview${qs}`);
+}
+
+export async function fetchUnifiedApis(params?: {
+  projectId?: string;
+  status?: UnifiedApiStatus;
+  page?: number;
+  limit?: number;
+}): Promise<PaginatedResult<UnifiedApiConfigurationDto>> {
+  const qs = buildQueryString({
+    projectId: params?.projectId,
+    status: params?.status,
+    page: params?.page,
+    limit: params?.limit,
+  });
+  return apiRequest<PaginatedResult<UnifiedApiConfigurationDto>>(
+    `/unified-apis${qs}`
+  );
+}
+
+export async function createUnifiedApi(input: {
+  projectId: string;
+  name: string;
+  slug?: string;
+  topic: string;
+  categorySlug?: string | null;
+  description?: string | null;
+  providers: Array<{
+    catalogSlug: string;
+    priorityOrder?: number;
+    enabled?: boolean;
+  }>;
+  capabilities: string[];
+  routingStrategy: RoutingStrategy;
+  fallbackEnabled: boolean;
+  maxFallbackAttempts: number;
+  allowPaidProviders: boolean;
+  allowPotentialOverage: boolean;
+}): Promise<{ unifiedApi: UnifiedApiConfigurationDto }> {
+  return apiRequest<{ unifiedApi: UnifiedApiConfigurationDto }>("/unified-apis", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function updateUnifiedApi(
+  id: string,
+  input: {
+    name?: string;
+    description?: string | null;
+    providers?: Array<{
+      catalogSlug: string;
+      priorityOrder?: number;
+      enabled?: boolean;
+    }>;
+    capabilities?: string[];
+    routingStrategy?: RoutingStrategy;
+    fallbackEnabled?: boolean;
+    maxFallbackAttempts?: number;
+    allowPaidProviders?: boolean;
+    allowPotentialOverage?: boolean;
+    status?: UnifiedApiStatus;
+  }
+): Promise<{ unifiedApi: UnifiedApiConfigurationDto }> {
+  return apiRequest<{ unifiedApi: UnifiedApiConfigurationDto }>(
+    `/unified-apis/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: input,
+    }
+  );
+}
+
+export async function deleteUnifiedApi(
+  id: string
+): Promise<{ deleted: true; id: string }> {
+  return apiRequest<{ deleted: true; id: string }>(
+    `/unified-apis/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+export async function executeUnifiedEndpointWithApiKey(input: {
+  apiKey: string;
+  topicSlug: string;
+  capability: string;
+  parameters: Record<string, unknown>;
+  consent?: {
+    allowPaidProvider?: boolean;
+    allowPotentialOverage?: boolean;
+  };
+  includeRaw?: boolean;
+}): Promise<UnifiedRuntimeEnvelope> {
+  const endpointPath = `/unified/${encodeURIComponent(input.topicSlug)}/${encodeURIComponent(input.capability)}`;
+  const response = await fetch(`${getApiBaseUrl()}${endpointPath}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${input.apiKey.trim()}`,
+    },
+    body: JSON.stringify({
+      parameters: input.parameters,
+      consent: input.consent,
+      includeRaw: Boolean(input.includeRaw),
+    }),
+  });
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload || payload.success === false) {
+    const code = payload?.error?.code ?? `HTTP_${response.status}`;
+    const msg =
+      payload?.error?.message ??
+      `Unified execution failed with status ${response.status}`;
+    throw new ApiClientError(response.status, code, msg, payload?.error?.details);
+  }
+  return payload as UnifiedRuntimeEnvelope;
 }

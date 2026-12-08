@@ -23,6 +23,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     group: "primary",
   },
   {
+    id: "unified-apis",
+    label: "Unified APIs",
+    href: "/unified-apis",
+    icon: "boxes",
+    group: "primary",
+  },
+  {
     id: "categories",
     label: "Categories",
     href: "/categories",
@@ -34,6 +41,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     label: "API Keys",
     href: "/keys",
     icon: "key-round",
+    group: "primary",
+  },
+  {
+    id: "credentials",
+    label: "Provider Keys",
+    href: "/credentials",
+    icon: "shield-check",
     group: "primary",
   },
   {
@@ -77,8 +91,10 @@ export const ROUTE_BREADCRUMBS: Record<string, string> = {
   "/": "Overview",
   "/projects": "Projects",
   "/discovery": "API Discovery",
+  "/unified-apis": "Unified APIs",
   "/categories": "Categories",
   "/keys": "API Keys",
+  "/credentials": "Provider Keys",
   "/playground": "API Playground",
   "/analytics": "Usage & Analytics",
   "/history": "Request History",

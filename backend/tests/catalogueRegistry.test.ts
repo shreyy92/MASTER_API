@@ -21,17 +21,17 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
   // 1. Seed once and assert counts
   const firstSeed = await seedProviderCatalogue(db);
   assert.deepEqual(firstSeed, {
-    categoriesCount: 8,
-    providersCount: 13,
-    catalogEntriesCount: 15,
+    categoriesCount: 10,
+    providersCount: 17,
+    catalogEntriesCount: 19,
   });
 
   // 2. Re-run seed to verify idempotency (no duplicate rows)
   const secondSeed = await seedProviderCatalogue(db);
   assert.deepEqual(secondSeed, firstSeed);
-  assert.equal(db._store.apiCategories.length, 8);
-  assert.equal(db._store.apiProviders.length, 13);
-  assert.equal(db._store.apiCatalogEntries.length, 15);
+  assert.equal(db._store.apiCategories.length, 10);
+  assert.equal(db._store.apiProviders.length, 17);
+  assert.equal(db._store.apiCatalogEntries.length, 19);
 
   const app = createApp({
     db,
@@ -53,7 +53,7 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     assert.equal(categoriesRes.status, 200);
     const categoriesBody = await categoriesRes.json();
     assert.equal(categoriesBody.success, true);
-    assert.equal(categoriesBody.data.items.length, 8);
+    assert.equal(categoriesBody.data.items.length, 10);
     assert.equal(categoriesBody.data.items[0].slug, "ai-ml");
     assert.ok(categoriesBody.data.items.every((c: { apiCount: number }) => c.apiCount >= 1));
 
@@ -62,12 +62,12 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     assert.equal(weatherCatRes.status, 200);
     const weatherCatBody = await weatherCatRes.json();
     assert.equal(weatherCatBody.data.slug, "weather-climate");
-    assert.equal(weatherCatBody.data.providerCount, 2);
+    assert.equal(weatherCatBody.data.providerCount, 3);
 
     const weatherApisRes = await fetch(`${base}/categories/weather-climate/apis`);
     assert.equal(weatherApisRes.status, 200);
     const weatherApisBody = await weatherApisRes.json();
-    assert.equal(weatherApisBody.data.items.length, 2);
+    assert.equal(weatherApisBody.data.items.length, 3);
 
     // 5. Unknown category returns 404
     const missingCatRes = await fetch(`${base}/categories/does-not-exist`);
@@ -112,7 +112,12 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     assert.equal(catalogSearchRes.status, 200);
     const catalogSearchBody = await catalogSearchRes.json();
     assert.equal(catalogSearchBody.data.items.length, 1);
-    assert.equal(catalogSearchBody.data.items[0].provider.slug, "open-meteo");
+    assert.ok(
+      catalogSearchBody.data.items.some(
+        (item: { provider: { slug: string } }) =>
+          item.provider.slug === "open-meteo"
+      )
+    );
 
     // 9. Catalogue sorting & pagination
     const sortedCatalogRes = await fetch(
@@ -121,8 +126,8 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     assert.equal(sortedCatalogRes.status, 200);
     const sortedCatalogBody = await sortedCatalogRes.json();
     assert.equal(sortedCatalogBody.data.items.length, 5);
-    assert.equal(sortedCatalogBody.data.pagination.total, 15);
-    assert.equal(sortedCatalogBody.data.pagination.totalPages, 3);
+    assert.equal(sortedCatalogBody.data.pagination.total, 19);
+    assert.equal(sortedCatalogBody.data.pagination.totalPages, 4);
 
     // 10. Catalogue detail endpoint
     const entryDetailRes = await fetch(`${base}/catalog/open-meteo-weather-forecast`);

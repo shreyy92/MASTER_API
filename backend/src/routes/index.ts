@@ -7,10 +7,12 @@ import {
 } from "../middleware/rateLimiter";
 import { createDiscoveryRouter } from "../modules/discovery/routes/discoveryRoutes";
 import type { SafeFetchOptions } from "../modules/discovery/types/discoveryTypes";
+import { createCredentialRouter } from "../modules/credentials/credentialRoutes";
 import type { SecretResolver } from "../modules/execution/providers/providerConfigService";
 import { createExecutionRouter } from "../modules/execution/routes/executionRoutes";
 import type { CircuitBreakerConfig } from "../modules/routing/health/providerHealthService";
 import { createRoutingRouter } from "../modules/routing/routes/routingRoutes";
+import { createUnifiedRouters } from "../modules/unified/unifiedRoutes";
 import { createAuthRouter } from "./authRoutes";
 import { createCatalogRouter } from "./catalogRoutes";
 import { createCategoryRouter } from "./categoryRoutes";
@@ -59,6 +61,14 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     circuitBreakerConfig: options.circuitBreakerConfig,
   });
 
+  const { unifiedManagementRouter, unifiedRuntimeRouter } = createUnifiedRouters({
+    db: options.db,
+    executeRateLimiter: options.executeLimiter ?? defaultExecuteRateLimiter,
+    secretResolver: options.secretResolver,
+    safeFetchOptions: options.safeFetchOptions,
+    circuitBreakerConfig: options.circuitBreakerConfig,
+  });
+
   usageRouter.get("/routing", ...routingUsageHandler);
 
   v1Router.use("/categories", createCategoryRouter(options.db));
@@ -66,7 +76,9 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   v1Router.use("/catalog", createCatalogRouter(options.db));
   v1Router.use(
     "/discovery",
-    createDiscoveryRouter(options.db, options.discoveryLimiter)
+    createDiscoveryRouter(options.db, options.discoveryLimiter, {
+      safeFetchOptions: options.safeFetchOptions,
+    })
   );
   v1Router.use("/execute", executeRouter);
   v1Router.use("/route", routeRouter);
@@ -77,6 +89,12 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   );
   v1Router.use("/projects", createProjectRouter(options.db));
   v1Router.use("/keys", createKeyRouter(options.db, options.keyLimiter));
+  v1Router.use(
+    "/credentials",
+    createCredentialRouter(options.db, options.keyLimiter)
+  );
+  v1Router.use("/unified-apis", unifiedManagementRouter);
+  v1Router.use("/unified", unifiedRuntimeRouter);
 
   return v1Router;
 }

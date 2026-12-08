@@ -556,3 +556,212 @@ export interface CreatedApiKeyPayload {
 export interface RotatedApiKeyPayload extends CreatedApiKeyPayload {
   revokedKeyId: string;
 }
+
+export interface SearchSourceStatus {
+  slug: string;
+  name: string;
+  status: "ok" | "cached" | "error" | "skipped";
+  itemCount: number;
+  error?: string;
+}
+
+export interface DiscoverySearchResultItem {
+  id: string;
+  catalogSlug: string;
+  isVerifiedCatalog: boolean;
+  executableInGateway: boolean;
+  sourceKind: "VERIFIED_CATALOG" | "EXTERNAL_DIRECTORY_CANDIDATE";
+  sourceName: string;
+  providerName: string;
+  providerSlug: string;
+  apiName: string;
+  description: string;
+  categoryName: string;
+  categorySlug: string;
+  officialWebsite: string | null;
+  officialDocumentation: string | null;
+  officialSignupUrl: string | null;
+  keyAcquisitionInstructions: string;
+  authenticationType: AuthenticationType;
+  keyRequired: boolean;
+  accessType: ProviderAccessType;
+  freeNoKeyAvailability: string;
+  freeTierQuota: string;
+  rateLimits: string;
+  paidPlans: string;
+  pricingUnit: string;
+  supportedOperations: string[];
+  availableFeatures: string[];
+  geographicCoverage: string;
+  responseFormats: string[];
+  sdkSupport: string;
+  usageRestrictions: string;
+  commercialUseRestrictions: string;
+  lastVerifiedDate: string | null;
+  verificationStatus: CatalogVerificationStatus | "UNVERIFIED";
+  openApiUrl: string | null;
+  tags: string[];
+  capabilities: string[];
+  relevanceScore: number;
+}
+
+export interface DiscoverySearchPayload {
+  query: string;
+  items: DiscoverySearchResultItem[];
+  pagination: PaginationMeta;
+  sources: SearchSourceStatus[];
+  partialResults: boolean;
+}
+
+export interface DiscoverySearchesPayload {
+  suggestedTopics: string[];
+  recentSearches: Array<{
+    query: string;
+    resultCount: number;
+    searchedAt: string;
+  }>;
+}
+
+export interface DynamicCategorySummaryItem {
+  slug: string;
+  name: string;
+  description: string | null;
+  icon: string;
+  apiCount: number;
+  source: "verified_catalogue" | "external_directory";
+}
+
+export interface ProviderCredentialDto {
+  id: string;
+  projectId: string;
+  projectName: string;
+  providerId: string;
+  providerSlug: string;
+  providerName: string;
+  label: string | null;
+  credentialType: AuthenticationType;
+  maskedHint: string;
+  lastRotatedAt: string;
+  updatedAt: string;
+  officialSignupUrl: string | null;
+  keyAcquisitionInstructions: string | null;
+}
+
+export interface ProviderCredentialSetupItem {
+  providerId: string;
+  providerSlug: string;
+  providerName: string;
+  accessType: ProviderAccessType;
+  authenticationType: AuthenticationType;
+  credentialRequired: boolean;
+  configuredInProject: boolean;
+  credentialId: string | null;
+  maskedHint: string | null;
+  label: string | null;
+  lastRotatedAt: string | null;
+  officialSignupUrl: string | null;
+  documentationUrl: string | null;
+  keyAcquisitionInstructions: string;
+}
+
+export type UnifiedApiStatus = "ACTIVE" | "DISABLED";
+
+export interface UnifiedProviderReadinessItem {
+  id?: string;
+  priorityOrder?: number;
+  enabled?: boolean;
+  providerId?: string;
+  providerName: string;
+  providerSlug: string;
+  catalogEntryId?: string;
+  catalogSlug: string;
+  catalogName: string;
+  accessType: ProviderAccessType;
+  authenticationType: AuthenticationType;
+  verificationStatus: CatalogVerificationStatus;
+  documentationUrl?: string | null;
+  requiresPaidConsent?: boolean;
+  executableInGateway: boolean;
+  credentialsConfigured: boolean;
+  missingCredentialReason: string | null;
+  supportedCapabilities: string[];
+}
+
+export interface UnifiedAvailableCapabilityItem {
+  capability: string;
+  description: string;
+  isCommonAcrossSelected: boolean;
+  supportedByProviders: string[];
+  parameters: Array<{
+    name: string;
+    type: string;
+    required: boolean;
+    description: string;
+  }>;
+  outputContract: string[];
+}
+
+export interface UnifiedPreviewPayload {
+  providers: UnifiedProviderReadinessItem[];
+  availableCapabilities: UnifiedAvailableCapabilityItem[];
+}
+
+export interface UnifiedEndpointDocItem {
+  capability: string;
+  description: string;
+  method: "POST";
+  endpointPath: string;
+  strategy: RoutingStrategy;
+  parameters: Array<{
+    name: string;
+    type: string;
+    required: boolean;
+    description: string;
+  }>;
+  outputContract: string[];
+  sampleBody: { parameters: Record<string, unknown> };
+  curlExample: string;
+}
+
+export interface UnifiedApiConfigurationDto {
+  id: string;
+  projectId: string;
+  projectName: string;
+  name: string;
+  slug: string;
+  topic: string;
+  categorySlug: string | null;
+  description: string | null;
+  routingStrategy: RoutingStrategy;
+  fallbackEnabled: boolean;
+  maxFallbackAttempts: number;
+  allowPaidProviders: boolean;
+  allowPotentialOverage: boolean;
+  status: UnifiedApiStatus;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  providers: UnifiedProviderReadinessItem[];
+  capabilities: Array<{
+    capability: string;
+    enabled: boolean;
+    supportedByProviders: string[];
+  }>;
+  commonCapabilities: string[];
+  providerSpecificCapabilities: Array<{
+    capability: string;
+    providers: string[];
+  }>;
+  endpoints: UnifiedEndpointDocItem[];
+}
+
+export interface UnifiedRuntimeEnvelope extends RouteSuccessEnvelope {
+  unifiedApi: {
+    id: string;
+    name: string;
+    slug: string;
+    topic: string;
+    version: number;
+    configuredStrategy: RoutingStrategy;
+  };
+}

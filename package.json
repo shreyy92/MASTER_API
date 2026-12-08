@@ -3,8 +3,14 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build",
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "next dev --turbopack",
+    "dev:backend": "npm --prefix backend run dev",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose stop",
+    "db:status": "docker compose ps",
+    "test": "node scripts/run-tests.mjs",
+    "build": "node scripts/run-build.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "next lint"

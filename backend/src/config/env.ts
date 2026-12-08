@@ -26,7 +26,8 @@ const rawEnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   HOST: z.string().trim().min(1).default("0.0.0.0"),
   TRUST_PROXY: z.string().trim().default("0"),
-  CORS_ORIGIN: z.string().min(1).default("http://localhost:3000"),
+  CORS_ORIGIN: z.string().min(1).default("http://localhost:3000,http://127.0.0.1:3000"),
+  CORS_ALLOW_LOCAL_LAN: booleanFlagSchema.default("false"),
   REQUEST_BODY_LIMIT: z.string().min(1).default("100kb"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
@@ -60,6 +61,7 @@ const rawEnvSchema = z.object({
   API_KEY_HMAC_SECRET: z
     .string()
     .min(32, "API_KEY_HMAC_SECRET must be at least 32 characters"),
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY: z.string().optional(),
   PASSWORD_RESET_SECRET: z
     .string()
     .min(32, "PASSWORD_RESET_SECRET must be at least 32 characters"),
@@ -168,6 +170,7 @@ export function parseBackendEnv(rawInput: NodeJS.ProcessEnv) {
     trustProxy,
     cookieSecure,
     cookieSameSite: data.COOKIE_SAME_SITE,
+    allowLocalLanCors: !isProduction && data.CORS_ALLOW_LOCAL_LAN,
     cookieDomain:
       data.COOKIE_DOMAIN && data.COOKIE_DOMAIN.trim().length > 0
         ? data.COOKIE_DOMAIN.trim()

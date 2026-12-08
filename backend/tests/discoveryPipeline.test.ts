@@ -53,7 +53,7 @@ const SAMPLE_PUBLIC_APIS_MD = `
 
 | API | Description | Auth | HTTPS | CORS |
 |---|---|---|---|---|
-| [NOAA Weather](https://www.weather.gov/documentation/services-web-api) | US National Weather Service official alerts and forecasts | No | Yes | Yes |
+| [7Timer Weather](https://www.7timer.info/doc.php) | Astronomical and meteorological forecasts without an API key | No | Yes | Yes |
 `;
 
 const VALID_OPENAPI_DOC = JSON.stringify({
@@ -278,7 +278,7 @@ test("Discovery pipeline: source ingestion, normalization, duplicate detection, 
     const statusRes = await fetch(`${base}/discovery/status`);
     assert.equal(statusRes.status, 200);
     const statusBody = await statusRes.json();
-    assert.equal(statusBody.data.catalogStats.totalApis, 16); // 15 seeded + 1 published
+    assert.equal(statusBody.data.catalogStats.totalApis, 20); // 19 seeded + 1 published
     assert.equal(statusBody.data.discoveryStats.enabledSources, 3);
     assert.equal(statusBody.data.discoveryStats.duplicateCandidates, 1);
 
