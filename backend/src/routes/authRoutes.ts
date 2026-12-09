@@ -27,6 +27,7 @@ export function createAuthRouter(
   const authService = createAuthService(db);
   const controller = createAuthController(authService);
 
+  router.get("/csrf", controller.csrf);
   router.post(
     "/register",
     rateLimiter,

@@ -169,6 +169,19 @@ enum UnifiedApiStatus {
   ARCHIVED
 }
 
+enum ProviderUpdateEventType {
+  DISCOVERED
+  URL_VALIDATED
+  METADATA_REFRESHED
+  VALIDATION_FAILED
+}
+
+enum RecommendationSignalType {
+  SELECTED
+  HELPFUL
+  NOT_HELPFUL
+}
+
 model User {
   id                  String               @id @default(cuid())
   name                String
@@ -185,6 +198,7 @@ model User {
   providerCredentials ProviderCredential[]
   unifiedApis         UnifiedApiConfiguration[]
   discoverySearches   DiscoverySearchHistory[]
+  recommendationFeedback RecommendationFeedback[]
 
   @@index([email])
 }
@@ -202,6 +216,7 @@ model Project {
   routingExecutions RoutingExecution[]
   providerCredentials ProviderCredential[]
   unifiedApis       UnifiedApiConfiguration[]
+  recommendationFeedback RecommendationFeedback[]
 
   @@index([ownerId])
 }
@@ -284,6 +299,8 @@ model ApiProvider {
   circuitBreaker     ProviderCircuitBreaker?
   projectCredentials ProviderCredential[]
   unifiedApiLinks    UnifiedApiProvider[]
+  updateHistory          ProviderUpdateHistory[]
+  recommendationFeedback RecommendationFeedback[]
 
   @@index([accessType, status])
   @@index([verificationStatus])
@@ -296,7 +313,8 @@ model ApiCategory {
   description    String?
   icon           String             @default("layers")
   displayOrder   Int                @default(0)
-  status         CategoryStatus     @default(ACTIVE)
+  status          CategoryStatus     @default(ACTIVE)
+  lastDiscoveryAt DateTime?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   providers      ProviderCategory[]
@@ -352,6 +370,9 @@ model ApiCatalogEntry {
   verificationStatus           CatalogVerificationStatus @default(UNVERIFIED)
   openApiUrl                   String?
   sourceUrl                    String?
+  lastCheckedAt                DateTime?
+  updateHistory                ProviderUpdateHistory[]
+  recommendationFeedback       RecommendationFeedback[]
   discoveryCandidateId         String?                   @unique
   lastVerifiedAt               DateTime?
   createdAt                    DateTime                  @default(now())
@@ -687,4 +708,48 @@ model UnifiedApiCapability {
 
   @@unique([unifiedApiId, capability])
   @@index([unifiedApiId])
+}
+
+model ProviderUpdateHistory {
+  id             String                  @id @default(cuid())
+  providerId     String
+  catalogEntryId String?
+  categorySlug   String?
+  eventType      ProviderUpdateEventType
+  sourceName     String
+  sourceUrl      String?
+  summary        String
+  changes        Json?
+  checkedAt      DateTime                @default(now())
+  provider       ApiProvider             @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  catalogEntry   ApiCatalogEntry?        @relation(fields: [catalogEntryId], references: [id], onDelete: Cascade)
+
+  @@index([providerId, checkedAt])
+  @@index([catalogEntryId, checkedAt])
+  @@index([categorySlug, checkedAt])
+}
+
+model RecommendationFeedback {
+  id                String                   @id @default(cuid())
+  userId            String?
+  projectId         String?
+  query             String
+  normalizedTopic   String
+  categorySlug      String?
+  catalogEntryId    String
+  providerId        String
+  signalType        RecommendationSignalType
+  satisfactionScore Int?
+  notes             String?
+  createdAt         DateTime                 @default(now())
+  user              User?                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project           Project?                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  catalogEntry      ApiCatalogEntry          @relation(fields: [catalogEntryId], references: [id], onDelete: Cascade)
+  provider          ApiProvider              @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([normalizedTopic, createdAt])
+  @@index([catalogEntryId, signalType])
+  @@index([providerId, signalType])
+  @@index([categorySlug])
+  @@index([userId, createdAt])
 }

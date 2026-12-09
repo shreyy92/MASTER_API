@@ -34,7 +34,8 @@ import type {
 
 const ALL_SCOPES: Array<{ id: ApiKeyScope; label: string; hint: string }> = [
   { id: "api:read", label: "api:read", hint: "Read catalog & provider metadata" },
-  { id: "api:execute", label: "api:execute", hint: "Invoke unified API execution" },
+  { id: "api:execute", label: "api:execute", hint: "Invoke direct & unified API execution" },
+  { id: "api:route", label: "api:route", hint: "Invoke intelligent capability routing" },
   { id: "usage:read", label: "usage:read", hint: "Query usage metrics & logs" },
 ];
 

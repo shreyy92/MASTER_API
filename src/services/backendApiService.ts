@@ -9,14 +9,18 @@ import type {
   AuthenticationType,
   AuthUser,
   BackendHealthData,
+  BatchRefreshPayload,
   CatalogEntryDetailItem,
   CatalogEntryItem,
+  CategoryRefreshPayload,
   CreatedApiKeyPayload,
   DatabaseHealthData,
+  DiscoveryIngestionReport,
   DiscoverySearchPayload,
   DiscoverySearchesPayload,
   DiscoverySourceItem,
   DiscoveryStatusSnapshot,
+  DiscoveryUpdatesPayload,
   DynamicCategorySummaryItem,
   ExecutableCatalogItem,
   ExecutionSuccessEnvelope,
@@ -28,6 +32,7 @@ import type {
   ProviderCredentialSetupItem,
   ProviderHealthOverviewItem,
   ProviderStatus,
+  RecommendationPayload,
   RotatedApiKeyPayload,
   RouteSuccessEnvelope,
   RoutingAnalyticsPayload,
@@ -105,11 +110,40 @@ export async function fetchApiCategories(
 }
 
 export async function fetchCategoryBySlug(
-  slug: string
+  slug: string,
+  options?: { autoPopulate?: boolean }
 ): Promise<ApiCategoryItem> {
+  const qs = buildQueryString({
+    autoPopulate: options?.autoPopulate ? "true" : undefined,
+  });
   return apiRequest<ApiCategoryItem>(
-    `/categories/${encodeURIComponent(slug)}`
+    `/categories/${encodeURIComponent(slug)}${qs}`,
+    options?.autoPopulate ? { timeoutMs: 25000 } : {}
   );
+}
+
+export async function refreshCategoryDiscovery(
+  slug: string
+): Promise<CategoryRefreshPayload> {
+  return apiRequest<CategoryRefreshPayload>(
+    `/categories/${encodeURIComponent(slug)}/refresh`,
+    {
+      method: "POST",
+      timeoutMs: 25000,
+    }
+  );
+}
+
+export async function discoverCategoryTopic(input: {
+  topic: string;
+  limit?: number;
+  verifyUrls?: boolean;
+}): Promise<DiscoveryIngestionReport> {
+  return apiRequest<DiscoveryIngestionReport>("/categories/discover", {
+    method: "POST",
+    body: input,
+    timeoutMs: 25000,
+  });
 }
 
 export async function fetchCategoryApis(
@@ -537,6 +571,7 @@ export async function rotateApiKey(
 // Intelligent Multi-Source Discovery Search
 export interface SearchDiscoveryParams {
   q?: string;
+  projectId?: string;
   category?: string;
   accessType?: ProviderAccessType;
   noKeyOnly?: boolean;
@@ -550,7 +585,7 @@ export interface SearchDiscoveryParams {
   feature?: string;
   region?: string;
   includeExternal?: boolean;
-  sortBy?: "relevance" | "accessType" | "name" | "lastVerifiedAt";
+  sortBy?: "accessPriority" | "relevance" | "name" | "verifiedDate";
   sortOrder?: "asc" | "desc";
   page?: number;
   limit?: number;
@@ -561,6 +596,7 @@ export async function searchDiscoveryApis(
 ): Promise<DiscoverySearchPayload> {
   const qs = buildQueryString({
     q: params.q,
+    projectId: params.projectId,
     category: params.category,
     accessType: params.accessType,
     noKeyOnly: params.noKeyOnly !== undefined ? String(params.noKeyOnly) : undefined,
@@ -600,6 +636,78 @@ export async function fetchDynamicDiscoveryCategories(): Promise<{
   );
 }
 
+export async function fetchApiRecommendations(params: {
+  q?: string;
+  category?: string;
+  projectId?: string;
+  allowPaid?: boolean;
+  autoDiscover?: boolean;
+  includeExternal?: boolean;
+  limit?: number;
+}): Promise<RecommendationPayload> {
+  const qs = buildQueryString({
+    q: params.q,
+    category: params.category,
+    projectId: params.projectId,
+    allowPaid: params.allowPaid !== undefined ? String(params.allowPaid) : undefined,
+    autoDiscover:
+      params.autoDiscover !== undefined ? String(params.autoDiscover) : undefined,
+    includeExternal:
+      params.includeExternal !== undefined
+        ? String(params.includeExternal)
+        : undefined,
+    limit: params.limit,
+  });
+  return apiRequest<RecommendationPayload>(`/discovery/recommend${qs}`, {
+    timeoutMs: 25000,
+  });
+}
+
+export async function submitRecommendationFeedback(input: {
+  query: string;
+  categorySlug?: string;
+  projectId?: string;
+  catalogEntryId?: string;
+  catalogSlug?: string;
+  signalType: "SELECTED" | "HELPFUL" | "NOT_HELPFUL";
+  satisfactionScore?: number;
+  notes?: string;
+}): Promise<{ id: string; catalogEntryId: string; signalType: string; createdAt: string }> {
+  return apiRequest<{
+    id: string;
+    catalogEntryId: string;
+    signalType: string;
+    createdAt: string;
+  }>("/discovery/feedback", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function refreshDiscoveryBatch(input?: {
+  maxCategories?: number;
+  minApisPerCategory?: number;
+  verifyUrls?: boolean;
+  ensureExpansionCategories?: boolean;
+}): Promise<BatchRefreshPayload> {
+  return apiRequest<BatchRefreshPayload>("/discovery/refresh", {
+    method: "POST",
+    body: input ?? {},
+    timeoutMs: 30000,
+  });
+}
+
+export async function fetchDiscoveryUpdates(params?: {
+  categorySlug?: string;
+  limit?: number;
+}): Promise<DiscoveryUpdatesPayload> {
+  const qs = buildQueryString({
+    categorySlug: params?.categorySlug,
+    limit: params?.limit,
+  });
+  return apiRequest<DiscoveryUpdatesPayload>(`/discovery/updates${qs}`);
+}
+
 // Project-Scoped Encrypted Third-Party Provider Credentials
 export async function fetchProjectProviderCredentials(
   projectId?: string
@@ -636,6 +744,17 @@ export async function deleteProviderCredential(
     `/credentials/${encodeURIComponent(id)}`,
     {
       method: "DELETE",
+    }
+  );
+}
+
+export async function revealProviderCredential(
+  id: string
+): Promise<{ id: string; projectId: string; providerSlug: string; secret: string }> {
+  return apiRequest<{ id: string; projectId: string; providerSlug: string; secret: string }>(
+    `/credentials/${encodeURIComponent(id)}/reveal`,
+    {
+      method: "POST",
     }
   );
 }

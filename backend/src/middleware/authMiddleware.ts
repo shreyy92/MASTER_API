@@ -40,3 +40,26 @@ export function requireAuth(
     );
   }
 }
+
+export function optionalAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void {
+  const token = req.cookies?.[ACCESS_COOKIE_NAME] as string | undefined;
+  if (!token) {
+    next();
+    return;
+  }
+  try {
+    const payload = verifyAccessToken(token);
+    req.user = {
+      id: payload.sub,
+      email: payload.email,
+      name: payload.name,
+    };
+  } catch {
+    // Ignore expired/invalid optional cookie for public discovery endpoints
+  }
+  next();
+}

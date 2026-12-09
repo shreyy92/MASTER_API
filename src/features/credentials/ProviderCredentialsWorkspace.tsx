@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   KeyRound,
   Loader2,
@@ -26,6 +28,7 @@ import { cn } from "@/lib/cn";
 import {
   deleteProviderCredential,
   fetchProviderCredentialSetupOverview,
+  revealProviderCredential,
   saveProviderCredential,
 } from "@/services/backendApiService";
 import type { ProviderCredentialSetupItem } from "@/types/api";
@@ -46,6 +49,8 @@ export function ProviderCredentialsWorkspace() {
   const [secretInput, setSecretInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [revealingId, setRevealingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -127,6 +132,27 @@ export function ProviderCredentialsWorkspace() {
       );
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleCopyKey(credentialId: string, providerName: string) {
+    setRevealingId(credentialId);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const revealed = await revealProviderCredential(credentialId);
+      await navigator.clipboard?.writeText(revealed.secret);
+      setCopiedId(credentialId);
+      setStatusMessage(`Decrypted and copied API key for ${providerName}.`);
+      window.setTimeout(() => setCopiedId(null), 2500);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : "Unable to reveal and copy credential."
+      );
+    } finally {
+      setRevealingId(null);
     }
   }
 
@@ -390,17 +416,36 @@ export function ProviderCredentialsWorkspace() {
                 {item.credentialRequired ? (
                   <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.07] pt-3">
                     {item.configuredInProject && item.credentialId ? (
-                      <button
-                        type="button"
-                        disabled={deletingId === item.credentialId}
-                        onClick={() =>
-                          handleDelete(item.credentialId!, item.providerName)
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-400/25 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Remove</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={revealingId === item.credentialId}
+                          onClick={() =>
+                            handleCopyKey(item.credentialId!, item.providerName)
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200 hover:bg-emerald-500/20"
+                        >
+                          {copiedId === item.credentialId ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {copiedId === item.credentialId ? "Copied" : "Copy Key"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === item.credentialId}
+                          onClick={() =>
+                            handleDelete(item.credentialId!, item.providerName)
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-400/25 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Remove</span>
+                        </button>
+                      </>
                     ) : null}
                     <button
                       type="button"

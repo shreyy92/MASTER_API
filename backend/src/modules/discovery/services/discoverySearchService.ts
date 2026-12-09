@@ -12,44 +12,85 @@ import type { SafeFetchOptions } from "../types/discoveryTypes";
 import { getProviderCredentialGuide } from "./providerCredentialGuides";
 
 const TOPIC_SYNONYMS: Record<string, string[]> = {
-  weather: ["climate", "forecast", "meteorology", "temperature", "wind", "noaa"],
-  ai: ["llm", "ml", "machine learning", "chat", "embeddings", "inference", "model", "gpt"],
-  image: ["vision", "ocr", "photo", "media", "generation"],
+  weather: ["climate", "forecast", "meteorology", "temperature", "wind", "noaa", "open-meteo"],
+  ai: ["llm", "ml", "machine learning", "artificial intelligence", "chat", "embeddings", "inference", "model", "gpt", "nlp", "vision"],
+  "machine learning": ["ml", "ai", "data science", "openml", "huggingface", "arxiv", "model", "datasets", "training"],
+  "data science": ["data", "analytics", "data analysis", "data processing", "data visualization", "statistical analysis", "machine learning", "data collection", "big data", "open datasets", "statistics", "dataset", "openml", "world bank", "arxiv"],
+  data: ["data science", "analytics", "datasets", "open-datasets", "statistics", "world-bank", "openml", "big data"],
+  image: ["vision", "ocr", "photo", "media", "generation", "diffusion"],
   video: ["media", "streaming", "transcoding"],
-  maps: ["geolocation", "geocoding", "coordinates", "address", "openstreetmap", "nominatim", "gis"],
-  payment: ["payments", "billing", "checkout", "stripe", "invoice", "merchant"],
+  maps: ["geolocation", "geocoding", "coordinates", "address", "openstreetmap", "nominatim", "mapbox", "gis", "spatial"],
+  geolocation: ["maps", "geocoding", "coordinates", "address", "location", "ip", "spatial", "nominatim", "mapbox"],
+  payment: ["payments", "billing", "checkout", "stripe", "paypal", "invoice", "merchant", "orders"],
   banking: ["finance", "fintech", "currency", "forex", "exchange", "bank"],
-  stock: ["stocks", "market", "equities", "finance", "ticker"],
+  stock: ["stocks", "stock market", "market", "equities", "finance", "ticker", "alpha vantage", "time series"],
+  finance: ["banking", "stock", "market", "currency", "crypto", "forex", "alpha vantage", "frankfurter"],
   crypto: ["cryptocurrency", "bitcoin", "ethereum", "blockchain", "coingecko", "token"],
-  news: ["media", "articles", "stories", "rss", "journalism"],
+  news: ["media", "articles", "stories", "headlines", "rss", "journalism", "newsapi", "guardian"],
   email: ["mail", "smtp", "transactional", "messaging", "resend"],
   sms: ["messaging", "communication", "telecom", "otp"],
   whatsapp: ["messaging", "chat", "communication"],
   translation: ["translate", "language", "localization", "nlp", "deepl"],
+  nlp: ["natural language", "language", "translation", "text", "ai", "llm", "arxiv"],
   speech: ["audio", "voice", "transcription", "stt", "tts"],
   ocr: ["document", "vision", "pdf", "text extraction"],
   face: ["vision", "detection", "biometrics"],
   storage: ["cloud", "files", "object", "bucket", "s3"],
+  database: ["sql", "nosql", "db", "storage", "postgres", "redis", "mongodb", "supabase"],
+  sports: ["sport", "football", "soccer", "basketball", "cricket", "baseball", "scores", "league"],
+  social: ["social media", "twitter", "reddit", "discord", "slack", "mastodon", "community"],
   auth: ["oauth", "oidc", "identity", "authentication"],
   country: ["countries", "iso", "geography", "demographics"],
-  ip: ["network", "geolocation", "ipv4", "ipv6"],
+  ip: ["network", "geolocation", "ipv4", "ipv6", "ipify"],
 };
 
-const STOP_WORDS = new Set(["api", "apis", "service", "services", "the", "for", "and", "or", "with", "free"]);
+const STOP_WORDS = new Set([
+  "api",
+  "apis",
+  "service",
+  "services",
+  "the",
+  "for",
+  "and",
+  "or",
+  "with",
+  "free",
+  "find",
+  "search",
+  "show",
+  "get",
+  "compare",
+  "available",
+  "alternative",
+  "alternatives",
+  "provider",
+  "providers",
+  "best",
+  "top",
+  "need",
+  "want",
+  "me",
+  "my",
+  "to",
+  "in",
+  "of",
+  "an",
+  "a",
+]);
 
 export const SUGGESTED_SEARCH_TOPICS = [
   "Weather API",
-  "AI API",
+  "Data Science APIs",
+  "Machine Learning API",
+  "Geolocation API",
   "Payment API",
+  "News API",
+  "Finance & Stock Market API",
   "Maps API",
+  "AI API",
   "Cryptocurrency API",
   "Translation API",
-  "Email API",
-  "Currency Exchange API",
-  "News API",
-  "Country Data API",
-  "Public IP API",
-  "Developer Tools API",
+  "Sports API",
 ];
 
 function tokenizeSearchQuery(rawQuery: string): {
@@ -117,12 +158,40 @@ function formatAccessAvailability(accessType: ProviderAccessType): string {
   }
 }
 
+function resolveAccessGroup(
+  accessType: ProviderAccessType,
+  isVerifiedCatalog: boolean
+): "FREE_NO_KEY" | "FREE_TIER_OR_FREEMIUM" | "PAID" | "UNVERIFIED" {
+  if (!isVerifiedCatalog && accessType === "UNKNOWN") {
+    return "UNVERIFIED";
+  }
+  switch (accessType) {
+    case "PUBLIC_NO_KEY":
+      return "FREE_NO_KEY";
+    case "FREE_TIER":
+    case "FREEMIUM":
+      return "FREE_TIER_OR_FREEMIUM";
+    case "PAID":
+      return "PAID";
+    case "UNKNOWN":
+    default:
+      return "UNVERIFIED";
+  }
+}
+
 export interface SearchSourceStatus {
   slug: string;
   name: string;
   status: "ok" | "cached" | "error" | "skipped";
   itemCount: number;
   error?: string;
+}
+
+export interface DiscoveryExampleRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  sampleParameters: unknown;
 }
 
 export interface DiscoverySearchResultItem {
@@ -134,10 +203,18 @@ export interface DiscoverySearchResultItem {
   sourceName: string;
   providerName: string;
   providerSlug: string;
+  logoUrl: string | null;
   apiName: string;
   description: string;
   categoryName: string;
   categorySlug: string;
+  accessGroup: "FREE_NO_KEY" | "FREE_TIER_OR_FREEMIUM" | "PAID" | "UNVERIFIED";
+  endpointUrl: string | null;
+  requestMethod: string | null;
+  exampleRequest: DiscoveryExampleRequest | null;
+  exampleResponseFields: string[];
+  credentialConfigured: boolean;
+  credentialId: string | null;
   // Part 5 22-field comparison metadata
   officialWebsite: string | null;
   officialDocumentation: string | null;
@@ -168,6 +245,7 @@ export interface DiscoverySearchResultItem {
 
 export interface DiscoverySearchQueryInput {
   q?: string;
+  projectId?: string;
   category?: string;
   accessType?: ProviderAccessType;
   noKeyOnly?: boolean;
@@ -190,9 +268,12 @@ export interface DiscoverySearchQueryInput {
 interface CachedDirectoryBatch {
   fetchedAtMs: number;
   items: DiscoverySearchResultItem[];
+  failed?: boolean;
+  errorMessage?: string;
 }
 
 const EXTERNAL_CACHE_TTL_MS = 10 * 60 * 1000;
+const FAILED_SOURCE_COOLDOWN_MS = 60 * 1000;
 const externalSourceCache = new Map<string, CachedDirectoryBatch>();
 
 export function clearExternalDiscoveryCache(): void {
@@ -205,6 +286,15 @@ export function createDiscoverySearchService(
 ) {
   const execConfigService = new ProviderConfigurationService();
   const executableSlugs = new Set(execConfigService.listConfiguredCatalogSlugs());
+
+  function containsTerm(haystack: string, term: string): boolean {
+    if (!term) return false;
+    if (term.length <= 3) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(haystack);
+    }
+    return haystack.includes(term);
+  }
 
   function scoreItem(
     item: DiscoverySearchResultItem,
@@ -227,18 +317,18 @@ export function createDiscoverySearchService(
 
     for (const token of tokens.coreTokens) {
       if (name === token || prov === token) score += 60;
-      else if (name.includes(token) || prov.includes(token)) score += 35;
-      if (cat.includes(token)) score += 28;
-      if (tags.includes(token)) score += 26;
-      if (caps.includes(token)) score += 22;
-      if (desc.includes(token)) score += 12;
+      else if (containsTerm(name, token) || containsTerm(prov, token)) score += 35;
+      if (containsTerm(cat, token)) score += 28;
+      if (containsTerm(tags, token)) score += 26;
+      if (containsTerm(caps, token)) score += 22;
+      if (containsTerm(desc, token)) score += 12;
     }
 
     if (score === 0) {
       for (const syn of tokens.expandedTokens) {
-        if (name.includes(syn) || prov.includes(syn)) score += 18;
-        if (cat.includes(syn) || tags.includes(syn)) score += 16;
-        if (caps.includes(syn) || desc.includes(syn)) score += 9;
+        if (containsTerm(name, syn) || containsTerm(prov, syn)) score += 18;
+        if (containsTerm(cat, syn) || containsTerm(tags, syn)) score += 16;
+        if (containsTerm(caps, syn) || containsTerm(desc, syn)) score += 9;
       }
     }
 
@@ -262,16 +352,30 @@ export function createDiscoverySearchService(
   ): Promise<{ items: DiscoverySearchResultItem[]; status: SearchSourceStatus }> {
     const cached = externalSourceCache.get(source.slug);
     const now = Date.now();
-    if (cached && now - cached.fetchedAtMs < EXTERNAL_CACHE_TTL_MS) {
-      return {
-        items: cached.items,
-        status: {
-          slug: source.slug,
-          name: source.name,
-          status: "cached",
-          itemCount: cached.items.length,
-        },
-      };
+    if (cached) {
+      if (cached.failed && now - cached.fetchedAtMs < FAILED_SOURCE_COOLDOWN_MS) {
+        return {
+          items: [],
+          status: {
+            slug: source.slug,
+            name: source.name,
+            status: "error",
+            itemCount: 0,
+            error: cached.errorMessage ?? "Temporarily unavailable (cached backoff)",
+          },
+        };
+      }
+      if (!cached.failed && now - cached.fetchedAtMs < EXTERNAL_CACHE_TTL_MS) {
+        return {
+          items: cached.items,
+          status: {
+            slug: source.slug,
+            name: source.name,
+            status: "cached",
+            itemCount: cached.items.length,
+          },
+        };
+      }
     }
 
     try {
@@ -280,7 +384,7 @@ export function createDiscoverySearchService(
         source: source as Parameters<typeof adapter.discover>[0]["source"],
         limit: limitPerSource,
         safeFetchOptions: {
-          timeoutMs: 4500,
+          timeoutMs: 12000,
           ...deps.safeFetchOptions,
         },
       });
@@ -318,11 +422,19 @@ export function createDiscoverySearchService(
           sourceName: source.name,
           providerName: raw.providerName,
           providerSlug: providerSlug || "external-provider",
+          logoUrl: null,
           apiName: raw.apiName,
           description:
             raw.description ?? "Discovered via external public directory; full details not verified.",
           categoryName: categoryHint,
           categorySlug: catSlug || "external-directory",
+          accessGroup: "UNVERIFIED",
+          endpointUrl: null,
+          requestMethod: null,
+          exampleRequest: null,
+          exampleResponseFields: [],
+          credentialConfigured: false,
+          credentialId: null,
           officialWebsite: raw.websiteUrl ?? raw.documentationUrl ?? null,
           officialDocumentation: raw.documentationUrl ?? raw.openApiUrl ?? null,
           officialSignupUrl: raw.documentationUrl ?? raw.websiteUrl ?? null,
@@ -369,6 +481,13 @@ export function createDiscoverySearchService(
         },
       };
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Source unreachable";
+      externalSourceCache.set(source.slug, {
+        fetchedAtMs: now,
+        items: [],
+        failed: true,
+        errorMessage: errMsg,
+      });
       return {
         items: [],
         status: {
@@ -376,7 +495,7 @@ export function createDiscoverySearchService(
           name: source.name,
           status: "error",
           itemCount: 0,
-          error: err instanceof Error ? err.message : "Source unreachable",
+          error: errMsg,
         },
       };
     }
@@ -391,6 +510,28 @@ export function createDiscoverySearchService(
       const limit = input.limit ?? 12;
       const queryText = input.q?.trim() ?? "";
       const tokens = tokenizeSearchQuery(queryText);
+
+      // 0. If userId + projectId supplied & owned, collect boolean credential configured indicators (never secrets!)
+      const projectCredByProviderSlug = new Map<string, string>();
+      if (context.userId && input.projectId && typeof db.project?.findUnique === "function") {
+        const proj = await db.project
+          .findUnique({
+            where: { id: input.projectId },
+            select: { id: true, ownerId: true },
+          })
+          .catch(() => null);
+        if (proj && proj.ownerId === context.userId && typeof db.providerCredential?.findMany === "function") {
+          const creds = await db.providerCredential
+            .findMany({
+              where: { userId: context.userId, projectId: proj.id },
+              select: { id: true, providerSlug: true },
+            })
+            .catch(() => []);
+          for (const c of creds) {
+            projectCredByProviderSlug.set(c.providerSlug, c.id);
+          }
+        }
+      }
 
       // 1. Always load verified/seeded PostgreSQL catalogue entries cleanly
       const catalogRows = await db.apiCatalogEntry.findMany({
@@ -411,6 +552,30 @@ export function createDiscoverySearchService(
               ? "Non-commercial free tier (commercial use requires paid license)"
               : "Unknown / Check provider terms";
 
+        const normalizedBase = row.baseUrl.replace(/\/+$/, "");
+        const normalizedPath = row.endpointPath
+          ? row.endpointPath.startsWith("/")
+            ? row.endpointPath
+            : `/${row.endpointPath}`
+          : "";
+        const fullEndpointUrl = `${normalizedBase}${normalizedPath}`;
+        const keyRequired =
+          row.authenticationType !== "NONE" &&
+          row.authenticationType !== "UNKNOWN";
+        const credentialId =
+          projectCredByProviderSlug.get(row.provider.slug) ?? null;
+
+        const reqHeaders: Record<string, string> = {
+          Accept: row.outputFormats[0] ?? "application/json",
+        };
+        if (row.authenticationType === "BEARER_TOKEN" || row.authenticationType === "OAUTH2") {
+          reqHeaders.Authorization = "Bearer <YOUR_PROVIDER_KEY>";
+        } else if (row.authenticationType === "API_KEY") {
+          reqHeaders["X-Api-Key"] = "<YOUR_PROVIDER_API_KEY>";
+        } else if (row.authenticationType === "CUSTOM_HEADER") {
+          reqHeaders["User-Agent"] = "MyApp/1.0 (contact@example.com)";
+        }
+
         const item: DiscoverySearchResultItem = {
           id: row.id,
           catalogSlug: row.slug,
@@ -420,10 +585,27 @@ export function createDiscoverySearchService(
           sourceName: "MASTER_API Verified Catalogue",
           providerName: row.provider.name,
           providerSlug: row.provider.slug,
+          logoUrl: row.provider.logoUrl ?? null,
           apiName: row.name,
           description: row.description ?? "No description available.",
           categoryName: row.category.name,
           categorySlug: row.category.slug,
+          accessGroup: resolveAccessGroup(
+            row.accessType,
+            row.verificationStatus === "VERIFIED"
+          ),
+          endpointUrl: fullEndpointUrl,
+          requestMethod: row.requestMethod ?? "GET",
+          exampleRequest: {
+            method: row.requestMethod ?? "GET",
+            url: fullEndpointUrl,
+            headers: reqHeaders,
+            sampleParameters: row.inputParameters ?? null,
+          },
+          exampleResponseFields:
+            row.capabilities.length > 0 ? row.capabilities : row.supportedOperations,
+          credentialConfigured: Boolean(credentialId),
+          credentialId,
           officialWebsite: row.provider.websiteUrl ?? row.documentationUrl ?? null,
           officialDocumentation: row.documentationUrl ?? row.provider.documentationUrl ?? null,
           officialSignupUrl:
@@ -516,7 +698,7 @@ export function createDiscoverySearchService(
         );
 
         const sourceResults = await Promise.all(
-          liveExternal.map((s) => fetchExternalSourceItems(s, 300))
+          liveExternal.map((s) => fetchExternalSourceItems(s, 4500))
         );
 
         const knownDocs = new Set(

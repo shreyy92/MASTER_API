@@ -3,18 +3,15 @@
 import {
   AlertTriangle,
   Boxes,
-  Check,
   ChevronLeft,
   ChevronRight,
   Compass,
-  ExternalLink,
   GitCompare,
   History,
-  KeyRound,
   LayoutGrid,
   Loader2,
+  RefreshCw,
   Search,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   X,
@@ -22,21 +19,21 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import {
-  AccessTypeBadge,
-  AuthTypeBadge,
-} from "@/components/catalog/CatalogBadges";
 import { GlassCard } from "@/components/ui/GlassCard";
-import {
-  DiscoveryComparisonMatrix,
-  ProviderKeyGuideModal,
-} from "@/features/discovery/DiscoveryComparisonMatrix";
+import { useAuth } from "@/features/auth/AuthContext";
+import { AccessGroupedResults } from "@/features/discovery/AccessGroupedResults";
+import { DiscoveryComparisonMatrix } from "@/features/discovery/DiscoveryComparisonMatrix";
+import { ProviderDetailModal } from "@/features/discovery/ProviderDetailModal";
+import { RecommendationPanel } from "@/features/discovery/RecommendationPanel";
 import { ApiClientError } from "@/lib/apiClient";
 import { cn } from "@/lib/cn";
 import {
+  fetchApiRecommendations,
   fetchDiscoverySearches,
   fetchDiscoveryStatus,
+  fetchDiscoveryUpdates,
   fetchDynamicDiscoveryCategories,
+  refreshDiscoveryBatch,
   searchDiscoveryApis,
 } from "@/services/backendApiService";
 import type {
@@ -44,9 +41,11 @@ import type {
   DiscoverySearchResultItem,
   DiscoverySearchesPayload,
   DiscoveryStatusSnapshot,
+  DiscoveryUpdatesPayload,
   DynamicCategorySummaryItem,
   PaginationMeta,
   ProviderAccessType,
+  RecommendationPayload,
   SearchSourceStatus,
 } from "@/types/api";
 
@@ -68,6 +67,7 @@ const AUTH_OPTIONS: Array<{ label: string; value: "" | AuthenticationType }> = [
 ];
 
 export function EnhancedDiscoveryWorkspace() {
+  const { selectedProjectId } = useAuth();
   const [viewMode, setViewMode] = useState<"grid" | "compare">("grid");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -75,10 +75,11 @@ export function EnhancedDiscoveryWorkspace() {
   const [selectedAccess, setSelectedAccess] = useState<"" | ProviderAccessType>("");
   const [selectedAuth, setSelectedAuth] = useState<"" | AuthenticationType>("");
   const [noKeyOnly, setNoKeyOnly] = useState(false);
+  const [freeOnly, setFreeOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [includeExternal, setIncludeExternal] = useState(true);
-  const [sortBy, setSortBy] = useState<"relevance" | "accessType" | "name">(
-    "relevance"
+  const [sortBy, setSortBy] = useState<"accessPriority" | "relevance" | "name">(
+    "accessPriority"
   );
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
@@ -109,6 +110,28 @@ export function EnhancedDiscoveryWorkspace() {
   const [guideItem, setGuideItem] = useState<DiscoverySearchResultItem | null>(
     null
   );
+  const [recommendation, setRecommendation] =
+    useState<RecommendationPayload | null>(null);
+  const [recentUpdates, setRecentUpdates] =
+    useState<DiscoveryUpdatesPayload | null>(null);
+  const [refreshingBatch, setRefreshingBatch] = useState(false);
+  const [refreshStatusMessage, setRefreshStatusMessage] = useState<
+    string | null
+  >(null);
+
+  // Initialize from URL ?q= and ?category= when navigating from Overview or Category cards
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get("q");
+    const catParam = params.get("category");
+    if (qParam) {
+      setSearchInput(qParam);
+      setDebouncedQuery(qParam.trim());
+    }
+    if (catParam) {
+      setSelectedCategory(catParam);
+    }
+  }, []);
 
   // Debounce search query
   useEffect(() => {
@@ -126,11 +149,13 @@ export function EnhancedDiscoveryWorkspace() {
       fetchDiscoveryStatus().catch(() => null),
       fetchDynamicDiscoveryCategories().catch(() => ({ items: [] })),
       fetchDiscoverySearches().catch(() => null),
-    ]).then(([statusRes, catRes, searchesRes]) => {
+      fetchDiscoveryUpdates({ limit: 8 }).catch(() => null),
+    ]).then(([statusRes, catRes, searchesRes, updatesRes]) => {
       if (!active) return;
       if (statusRes) setStatusSnapshot(statusRes);
       setDynamicCategories(catRes.items);
       if (searchesRes) setSearchesMeta(searchesRes);
+      if (updatesRes) setRecentUpdates(updatesRes);
     });
     return () => {
       active = false;
@@ -143,25 +168,55 @@ export function EnhancedDiscoveryWorkspace() {
     setLoading(true);
     setErrorMessage(null);
 
-    searchDiscoveryApis({
-      q: debouncedQuery || undefined,
-      category: selectedCategory || undefined,
-      accessType: selectedAccess || undefined,
-      noKeyOnly: noKeyOnly ? true : undefined,
-      authType: selectedAuth || undefined,
-      verifiedOnly: verifiedOnly ? true : undefined,
-      includeExternal,
-      sortBy,
-      sortOrder,
-      page,
-      limit: viewMode === "compare" ? 20 : 12,
-    })
-      .then((res) => {
+    const shouldRecommend = Boolean(debouncedQuery || selectedCategory);
+
+    Promise.all([
+      searchDiscoveryApis({
+        q: debouncedQuery || undefined,
+        projectId: selectedProjectId ?? undefined,
+        category: selectedCategory || undefined,
+        accessType: selectedAccess || undefined,
+        noKeyOnly: noKeyOnly ? true : undefined,
+        freeOnly: freeOnly ? true : undefined,
+        authType: selectedAuth || undefined,
+        verifiedOnly: verifiedOnly ? true : undefined,
+        includeExternal,
+        sortBy,
+        sortOrder,
+        page,
+        limit: viewMode === "compare" ? 20 : 18,
+      }),
+      shouldRecommend
+        ? fetchApiRecommendations({
+            q: debouncedQuery || undefined,
+            category: selectedCategory || undefined,
+            projectId: selectedProjectId ?? undefined,
+            allowPaid: selectedAccess === "PAID",
+            autoDiscover: true,
+            includeExternal,
+            limit: 5,
+          }).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([res, rec]) => {
         if (!active) return;
         setItems(res.items);
         setPagination(res.pagination);
         setSourceStatuses(res.sources);
         setPartialResults(res.partialResults);
+        setRecommendation(rec);
+        if (rec && rec.autoDiscoveredCount > 0) {
+          fetchDiscoveryUpdates({ limit: 8 })
+            .then((u) => {
+              if (active) setRecentUpdates(u);
+            })
+            .catch(() => null);
+          fetchDynamicDiscoveryCategories()
+            .then((catRes) => {
+              if (active) setDynamicCategories(catRes.items);
+            })
+            .catch(() => null);
+        }
         if (debouncedQuery) {
           fetchDiscoverySearches()
             .then((meta) => {
@@ -173,6 +228,7 @@ export function EnhancedDiscoveryWorkspace() {
       .catch((err) => {
         if (!active) return;
         setItems([]);
+        setRecommendation(null);
         setErrorMessage(
           err instanceof ApiClientError
             ? err.message
@@ -188,9 +244,11 @@ export function EnhancedDiscoveryWorkspace() {
     };
   }, [
     debouncedQuery,
+    selectedProjectId,
     selectedCategory,
     selectedAccess,
     noKeyOnly,
+    freeOnly,
     selectedAuth,
     verifiedOnly,
     includeExternal,
@@ -246,35 +304,83 @@ export function EnhancedDiscoveryWorkspace() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#151515]/80 p-1">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setViewMode("grid")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-              viewMode === "grid"
-                ? "bg-gradient-to-r from-[#2F6BFF]/30 to-[#5227FF]/30 text-white"
-                : "text-[#8C8C8C] hover:text-white"
-            )}
+            disabled={refreshingBatch}
+            onClick={() => {
+              setRefreshingBatch(true);
+              setRefreshStatusMessage(null);
+              refreshDiscoveryBatch({
+                maxCategories: 4,
+                minApisPerCategory: 3,
+                verifyUrls: true,
+                ensureExpansionCategories: true,
+              })
+                .then(async (batch) => {
+                  setRefreshStatusMessage(
+                    `Discovery sync complete: +${batch.totalAddedApis} new APIs across ${batch.categoriesProcessed} categories (${batch.totalUpdatedApis} re-validated).`
+                  );
+                  const [statusRes, catRes, updRes] = await Promise.all([
+                    fetchDiscoveryStatus().catch(() => null),
+                    fetchDynamicDiscoveryCategories().catch(() => ({ items: [] })),
+                    fetchDiscoveryUpdates({ limit: 8 }).catch(() => null),
+                  ]);
+                  if (statusRes) setStatusSnapshot(statusRes);
+                  setDynamicCategories(catRes.items);
+                  if (updRes) setRecentUpdates(updRes);
+                })
+                .catch(() => {
+                  setRefreshStatusMessage("Catalogue refresh encountered an error.");
+                })
+                .finally(() => setRefreshingBatch(false));
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#2F6BFF]/35 bg-[#2F6BFF]/15 px-3 text-[12.5px] font-medium text-white transition-colors hover:bg-[#2F6BFF]/25 disabled:opacity-50"
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span>Discovery Results</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("compare")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-              viewMode === "compare"
-                ? "bg-gradient-to-r from-[#2F6BFF]/30 to-[#5227FF]/30 text-white"
-                : "text-[#8C8C8C] hover:text-white"
+            {refreshingBatch ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
             )}
-          >
-            <GitCompare className="h-3.5 w-3.5" />
-            <span>Comparison Matrix</span>
+            <span>Refresh Discovery</span>
           </button>
+
+          <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#151515]/80 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                viewMode === "grid"
+                  ? "bg-gradient-to-r from-[#2F6BFF]/30 to-[#5227FF]/30 text-white"
+                  : "text-[#8C8C8C] hover:text-white"
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Discovery Results</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("compare")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                viewMode === "compare"
+                  ? "bg-gradient-to-r from-[#2F6BFF]/30 to-[#5227FF]/30 text-white"
+                  : "text-[#8C8C8C] hover:text-white"
+              )}
+            >
+              <GitCompare className="h-3.5 w-3.5" />
+              <span>Comparison Matrix</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {refreshStatusMessage ? (
+        <GlassCard className="border-emerald-400/25 bg-emerald-500/[0.06] p-3 text-[12.5px] text-emerald-200">
+          {refreshStatusMessage}
+        </GlassCard>
+      ) : null}
 
       {/* Status KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -440,14 +546,14 @@ export function EnhancedDiscoveryWorkspace() {
               value={sortBy}
               onChange={(e) => {
                 setSortBy(
-                  e.target.value as "relevance" | "accessType" | "name"
+                  e.target.value as "accessPriority" | "relevance" | "name"
                 );
                 setPage(1);
               }}
               className="h-10 flex-1 rounded-xl border border-white/[0.09] bg-[#0E0E0E]/90 px-3 text-[13px] text-white focus:border-[#2F6BFF]/60 focus:outline-none"
             >
-              <option value="relevance">Sort: Relevance & Free Priority</option>
-              <option value="accessType">Sort: Access Priority</option>
+              <option value="accessPriority">Sort: Free / No-Key Priority</option>
+              <option value="relevance">Sort: Search Relevance</option>
               <option value="name">Sort: API Name</option>
             </select>
             <button
@@ -473,6 +579,18 @@ export function EnhancedDiscoveryWorkspace() {
                 className="h-3.5 w-3.5 accent-[#2F6BFF]"
               />
               <span>No Key Only</span>
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={freeOnly}
+                onChange={(e) => {
+                  setFreeOnly(e.target.checked);
+                  setPage(1);
+                }}
+                className="h-3.5 w-3.5 accent-[#2F6BFF]"
+              />
+              <span>Free Only</span>
             </label>
             <label className="inline-flex cursor-pointer items-center gap-1.5">
               <input
@@ -598,146 +716,54 @@ export function EnhancedDiscoveryWorkspace() {
         </GlassCard>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {items.map((item) => {
-              const isSelected = selectedSlugs.includes(item.catalogSlug);
-              const canSelect =
-                item.isVerifiedCatalog && item.executableInGateway;
+          {recommendation && (debouncedQuery || selectedCategory) ? (
+            <RecommendationPanel
+              recommendation={recommendation}
+              projectId={selectedProjectId ?? undefined}
+              onSelectForUnified={(catalogSlug) => {
+                const found = items.find((i) => i.catalogSlug === catalogSlug);
+                if (found) toggleSelectForUnified(found);
+              }}
+            />
+          ) : null}
 
-              return (
-                <GlassCard
-                  key={item.id}
-                  interactive={canSelect}
-                  className={cn(
-                    "flex flex-col justify-between p-5",
-                    isSelected &&
-                      "border-[#5A4CF5]/70 bg-[#5A4CF5]/[0.07] ring-1 ring-[#5A4CF5]/40"
-                  )}
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="truncate text-[15px] font-semibold text-white">
-                            {item.apiName}
-                          </h3>
-                        </div>
-                        <p className="text-[12px] text-[#8C8C8C]">
-                          {item.providerName} · {item.categoryName}
-                        </p>
-                      </div>
+          <AccessGroupedResults
+            items={items}
+            selectedSlugs={selectedSlugs}
+            onToggleSelect={toggleSelectForUnified}
+            onOpenDetails={setGuideItem}
+          />
 
-                      {item.isVerifiedCatalog ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                          <ShieldCheck className="h-3 w-3" />
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300">
-                          <ShieldAlert className="h-3 w-3" />
-                          External Unverified
-                        </span>
-                      )}
+          {recentUpdates && recentUpdates.updates.length > 0 ? (
+            <GlassCard className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#9BC0FF]">
+                  Recently Discovered & Validated Providers
+                </span>
+                <span className="text-[11px] text-[#6E6E6E]">
+                  PostgreSQL Catalogue Audit Trail
+                </span>
+              </div>
+              <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2">
+                {recentUpdates.updates.slice(0, 6).map((upd) => (
+                  <div
+                    key={upd.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/25 px-3 py-2 text-[11.5px]"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-medium text-white">
+                        {upd.catalogEntry?.name ?? upd.provider?.name ?? "Provider"}
+                      </span>
+                      <p className="truncate text-[#8C8C8C]">{upd.summary}</p>
                     </div>
-
-                    <p className="line-clamp-2 text-[12.5px] leading-relaxed text-[#A5A5A5]">
-                      {item.description}
-                    </p>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      <AccessTypeBadge accessType={item.accessType} />
-                      <AuthTypeBadge
-                        authenticationType={item.authenticationType}
-                      />
-                      {item.executableInGateway ? (
-                        <span className="inline-flex items-center rounded-full border border-[#2F6BFF]/30 bg-[#2F6BFF]/10 px-2 py-0.5 font-mono text-[10px] text-blue-200">
-                          Executable Adapter
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="space-y-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-[11.5px]">
-                      <p className="truncate text-[#B8B8B8]">
-                        <span className="text-[#6E6E6E]">Free Quota: </span>
-                        {item.freeTierQuota}
-                      </p>
-                      <p className="truncate text-[#B8B8B8]">
-                        <span className="text-[#6E6E6E]">Rate Limit: </span>
-                        {item.rateLimits}
-                      </p>
-                      <p className="truncate text-[#B8B8B8]">
-                        <span className="text-[#6E6E6E]">Paid Plans: </span>
-                        {item.paidPlans}
-                      </p>
-                    </div>
+                    <span className="shrink-0 rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#B8C0D4]">
+                      {upd.catalogEntry?.verificationStatus ?? upd.eventType}
+                    </span>
                   </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setGuideItem(item)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11.5px] font-medium text-white hover:border-[#2F6BFF]/40"
-                      >
-                        <KeyRound className="h-3 w-3 text-[#2F6BFF]" />
-                        <span>Key & Details</span>
-                      </button>
-
-                      {item.isVerifiedCatalog ? (
-                        <Link
-                          href={`/catalog/${encodeURIComponent(item.catalogSlug)}`}
-                          className="text-[11.5px] text-[#8C8C8C] hover:text-white"
-                        >
-                          Catalogue Spec
-                        </Link>
-                      ) : item.officialDocumentation ? (
-                        <a
-                          href={item.officialDocumentation}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11.5px] text-[#2F6BFF] hover:text-white"
-                        >
-                          <span>Official Docs</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!canSelect}
-                      onClick={() => toggleSelectForUnified(item)}
-                      title={
-                        canSelect
-                          ? "Select provider for Unified API"
-                          : "Only verified gateway-executable catalogue providers can be bundled"
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition-colors",
-                        !canSelect
-                          ? "cursor-not-allowed border border-white/[0.05] text-[#555555]"
-                          : isSelected
-                            ? "bg-[#5227FF] text-white"
-                            : "border border-[#5A4CF5]/40 bg-[#5A4CF5]/15 text-indigo-100 hover:bg-[#5A4CF5]/30"
-                      )}
-                    >
-                      {isSelected ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Selected</span>
-                        </>
-                      ) : (
-                        <>
-                          <Boxes className="h-3.5 w-3.5" />
-                          <span>{canSelect ? "Select" : "Directory Only"}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </GlassCard>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            </GlassCard>
+          ) : null}
 
           {pagination.totalPages > 1 ? (
             <div className="flex items-center justify-between border-t border-white/[0.07] pt-4 text-[13px] text-[#8C8C8C]">
@@ -819,9 +845,27 @@ export function EnhancedDiscoveryWorkspace() {
         </div>
       ) : null}
 
-      <ProviderKeyGuideModal
+      <ProviderDetailModal
         item={guideItem}
         onClose={() => setGuideItem(null)}
+        selectedForUnified={
+          guideItem ? selectedSlugs.includes(guideItem.catalogSlug) : false
+        }
+        onToggleSelect={toggleSelectForUnified}
+        onCredentialSaved={(providerSlug, credId) => {
+          setItems((prev) =>
+            prev.map((r) =>
+              r.providerSlug === providerSlug
+                ? { ...r, credentialConfigured: true, credentialId: credId }
+                : r
+            )
+          );
+          setGuideItem((prev) =>
+            prev && prev.providerSlug === providerSlug
+              ? { ...prev, credentialConfigured: true, credentialId: credId }
+              : prev
+          );
+        }}
       />
     </div>
   );

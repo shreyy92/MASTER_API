@@ -46,6 +46,20 @@ export function setAuthCookies(
     maxAge: refreshMaxAgeMs,
     ...(env.cookieDomain ? { domain: env.cookieDomain } : {}),
   });
+  res.setHeader("X-CSRF-Token", tokens.csrfToken);
+}
+
+export function issueCsrfCookie(res: Response, csrfToken: string): void {
+  const maxAgeMs = env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+  res.cookie(CSRF_COOKIE_NAME, csrfToken, {
+    httpOnly: false,
+    secure: env.cookieSecure,
+    sameSite: env.cookieSameSite,
+    path: "/",
+    maxAge: maxAgeMs,
+    ...(env.cookieDomain ? { domain: env.cookieDomain } : {}),
+  });
+  res.setHeader("X-CSRF-Token", csrfToken);
 }
 
 export function clearAuthCookies(res: Response): void {

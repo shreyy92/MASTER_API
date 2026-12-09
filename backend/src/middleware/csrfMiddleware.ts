@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 
 import { ApiError } from "../utils/ApiError";
-import { CSRF_COOKIE_NAME } from "../utils/cookies";
+import { ACCESS_COOKIE_NAME, CSRF_COOKIE_NAME, REFRESH_COOKIE_NAME } from "../utils/cookies";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -40,4 +40,19 @@ export function requireCsrf(
   }
 
   next();
+}
+
+export function requireCsrfIfCookieSession(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  const hasSessionCookie = Boolean(
+    req.cookies?.[ACCESS_COOKIE_NAME] || req.cookies?.[REFRESH_COOKIE_NAME]
+  );
+  if (!hasSessionCookie) {
+    next();
+    return;
+  }
+  requireCsrf(req, res, next);
 }

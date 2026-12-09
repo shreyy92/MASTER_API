@@ -20,10 +20,11 @@ const LOCAL_LAN_ORIGIN_RE =
   /^https?:\/\/(localhost|127\.0\.0\.1|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(:\d{1,5})?$/i;
 
 export function isAllowedCorsOrigin(origin: string): boolean {
-  if (env.corsOrigins.includes(origin)) {
+  const normalized = origin.trim().replace(/\/+$/, "");
+  if (env.corsOrigins.includes(normalized)) {
     return true;
   }
-  if (env.allowLocalLanCors && LOCAL_LAN_ORIGIN_RE.test(origin)) {
+  if (env.allowLocalLanCors && LOCAL_LAN_ORIGIN_RE.test(normalized)) {
     return true;
   }
   return false;
@@ -74,7 +75,7 @@ export function createApp(options: CreateAppOptions = {}) {
         "X-CSRF-Token",
         "X-Request-Id",
       ],
-      exposedHeaders: ["X-Request-Id", "Retry-After"],
+      exposedHeaders: ["X-Request-Id", "Retry-After", "X-CSRF-Token"],
       credentials: true,
     })
   );

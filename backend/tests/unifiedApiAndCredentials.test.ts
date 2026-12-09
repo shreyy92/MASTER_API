@@ -258,18 +258,49 @@ test("Encrypted provider credential store, project isolation, Unified API CRUD, 
     assert.equal(rotateCredRes.status, 201);
     const credId = (await rotateCredRes.json()).data.credential.id as string;
 
-    // Bob cannot view or delete Alice's credential
+    // Bob cannot view, reveal, or delete Alice's credential
     const bobListRes = await authedJson(
       cookiesB,
       `/credentials?projectId=${projectA.id}`
     );
     assert.equal(bobListRes.status, 403);
+    const bobRevealRes = await authedJson(
+      cookiesB,
+      `/credentials/${credId}/reveal`,
+      "POST"
+    );
+    assert.equal(bobRevealRes.status, 403);
     const bobDelRes = await authedJson(
       cookiesB,
       `/credentials/${credId}`,
       "DELETE"
     );
     assert.equal(bobDelRes.status, 403);
+
+    // Discovery search with projectId reports credentialConfigured=true without ever exposing secret
+    const authDiscoveryRes = await authedJson(
+      cookiesA,
+      `/discovery/search?q=OpenWeatherMap&projectId=${projectA.id}&includeExternal=false`
+    );
+    assert.equal(authDiscoveryRes.status, 200);
+    const authDiscoveryText = await authDiscoveryRes.text();
+    assert.equal(authDiscoveryText.includes("owm_rotated_secret_98765"), false);
+    const authDiscoveryBody = JSON.parse(authDiscoveryText);
+    const owDiscoveryItem = authDiscoveryBody.data.items.find(
+      (i: { providerSlug: string }) => i.providerSlug === "openweathermap"
+    );
+    assert.equal(owDiscoveryItem.credentialConfigured, true);
+    assert.equal(owDiscoveryItem.credentialId, credId);
+
+    // Owner Alice can explicitly reveal/copy her credential when authorized
+    const aliceRevealRes = await authedJson(
+      cookiesA,
+      `/credentials/${credId}/reveal`,
+      "POST"
+    );
+    assert.equal(aliceRevealRes.status, 200);
+    const aliceRevealBody = await aliceRevealRes.json();
+    assert.equal(aliceRevealBody.data.secret, "owm_rotated_secret_98765");
 
     // 3. Reject unverified candidate or unknown provider when building Unified API
     const rejectUnverifiedRes = await authedJson(cookiesA, "/unified-apis", "POST", {

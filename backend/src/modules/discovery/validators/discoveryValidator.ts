@@ -14,6 +14,7 @@ const optionalBoolString = z
 
 export const discoverySearchQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
+  projectId: z.string().trim().min(1).max(80).optional(),
   category: z.string().trim().max(80).optional(),
   accessType: z
     .enum(["PUBLIC_NO_KEY", "FREE_TIER", "FREEMIUM", "PAID", "UNKNOWN"])

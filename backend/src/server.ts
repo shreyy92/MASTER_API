@@ -3,11 +3,13 @@ import type http from "node:http";
 import { createApp } from "./app";
 import { disconnectDatabase } from "./config/database";
 import { env } from "./config/env";
+import { createCatalogueRefreshService } from "./modules/discovery/services/catalogueRefreshService";
 import { logger } from "./utils/logger";
 
 export interface ShutdownControllerDeps {
   server: http.Server;
   disconnectDb?: () => Promise<void>;
+  onShutdown?: () => void;
   exitFn?: (code: number) => void;
   timeoutMs?: number;
 }
@@ -22,6 +24,7 @@ export function createGracefulShutdownHandler(deps: ShutdownControllerDeps) {
     if (shuttingDown) return;
     shuttingDown = true;
 
+    deps.onShutdown?.();
     logger.info("server.shutdown_initiated", { signal, timeoutMs });
 
     const forceTimer = setTimeout(() => {
@@ -60,6 +63,7 @@ export function createGracefulShutdownHandler(deps: ShutdownControllerDeps) {
 
 if (require.main === module) {
   const app = createApp();
+  const refreshService = createCatalogueRefreshService();
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info("server.listening", {
       host: env.HOST,
@@ -68,9 +72,18 @@ if (require.main === module) {
       trustProxy: env.trustProxy,
       rateLimitStore: env.RATE_LIMIT_STORE,
     });
+    if (env.autoDiscoveryRefreshIntervalMs > 0) {
+      refreshService.startScheduledRefreshLoop({
+        intervalMs: env.autoDiscoveryRefreshIntervalMs,
+        runInitialEmptyFill: true,
+      });
+    }
   });
 
-  const shutdown = createGracefulShutdownHandler({ server });
+  const shutdown = createGracefulShutdownHandler({
+    server,
+    onShutdown: () => refreshService.stopScheduledRefreshLoop(),
+  });
 
   process.on("SIGINT", () => {
     void shutdown("SIGINT");

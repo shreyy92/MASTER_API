@@ -278,7 +278,7 @@ test("Discovery pipeline: source ingestion, normalization, duplicate detection, 
     const statusRes = await fetch(`${base}/discovery/status`);
     assert.equal(statusRes.status, 200);
     const statusBody = await statusRes.json();
-    assert.equal(statusBody.data.catalogStats.totalApis, 20); // 19 seeded + 1 published
+    assert.equal(statusBody.data.catalogStats.totalApis, 29); // 28 seeded + 1 published
     assert.equal(statusBody.data.discoveryStats.enabledSources, 3);
     assert.equal(statusBody.data.discoveryStats.duplicateCandidates, 1);
 

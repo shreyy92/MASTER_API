@@ -178,7 +178,10 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
 
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  t.after(() => {
+    server.closeAllConnections?.();
+    server.close();
+  });
   const addr = server.address();
   assert.ok(addr && typeof addr !== "string");
   const baseUrl = `http://127.0.0.1:${addr.port}/api/v1`;
@@ -454,8 +457,8 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
   // 3. SEEDED CATEGORIES, PROVIDERS & CATALOGUE RELATIONSHIPS (REAL PG)
   // -------------------------------------------------------------------------
   const [catsRes, provsRes, catalogRes] = await Promise.all([
-    fetch(`${baseUrl}/categories`),
-    fetch(`${baseUrl}/providers`),
+    fetch(`${baseUrl}/categories?limit=50`),
+    fetch(`${baseUrl}/providers?limit=50`),
     fetch(`${baseUrl}/catalog?limit=50`),
   ]);
   assert.equal(catsRes.status, 200);
@@ -468,9 +471,9 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
   const catalogBody = (await catalogRes.json()) as {
     data: { items: unknown[]; pagination: { total: number } };
   };
-  assert.equal(catsBody.data.items.length, 10);
-  assert.ok(provsBody.data.items.length >= 17);
-  assert.ok(catalogBody.data.pagination.total >= 19);
+  assert.ok(catsBody.data.items.length >= 11);
+  assert.ok(provsBody.data.items.length >= 24);
+  assert.ok(catalogBody.data.pagination.total >= 28);
   const omProvider = provsBody.data.items.find((p) => p.slug === "open-meteo");
   assert.ok(omProvider && omProvider.categories.length >= 1);
 
@@ -989,4 +992,52 @@ test("Real PostgreSQL integration: auth, projects/keys, catalogue, discovery, ex
   assert.equal(unifiedExecBody.unifiedApi.slug, `weather-${runId}`);
   assert.equal(unifiedExecBody.meta.selectedProvider, "openweathermap");
   assert.equal(unifiedExecBody.meta.fallbackUsed, true);
+
+  // -------------------------------------------------------------------------
+  // 8. SELF-UPDATING CATEGORY DISCOVERY, UPDATE HISTORY & RECOMMENDATION FEEDBACK
+  // -------------------------------------------------------------------------
+  const { ensureEcosystemCategories } = await import(
+    "../../src/modules/discovery/services/categoryCoverageService"
+  );
+  await ensureEcosystemCategories(prismaA);
+
+  const dsRecommendRes = await fetch(
+    `${baseUrl}/discovery/recommend?q=${encodeURIComponent("Best API for Data Science")}`
+  );
+  assert.equal(dsRecommendRes.status, 200);
+  const dsRecommendBody = (await dsRecommendRes.json()) as {
+    data: {
+      bestMatch: { catalogSlug: string; accessType: string } | null;
+      knowledgeBaseMeta: { trainedMlModel: boolean };
+    };
+  };
+  assert.ok(dsRecommendBody.data.bestMatch);
+  assert.equal(dsRecommendBody.data.knowledgeBaseMeta.trainedMlModel, false);
+
+  const feedbackRes = await fetch(`${baseUrl}/discovery/feedback`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: cookieHeader(jarA),
+      "x-csrf-token": jarA["ma_csrf_token"]!,
+    },
+    body: JSON.stringify({
+      query: `PG Data Science ${runId}`,
+      categorySlug: "data-science",
+      projectId: projectIdA,
+      catalogSlug: dsRecommendBody.data.bestMatch.catalogSlug,
+      signalType: "HELPFUL",
+      satisfactionScore: 5,
+    }),
+  });
+  assert.equal(feedbackRes.status, 201);
+  const feedbackBody = (await feedbackRes.json()) as {
+    data: { id: string; signalType: string };
+  };
+  const persistedFeedback = await prismaB.recommendationFeedback.findUnique({
+    where: { id: feedbackBody.data.id },
+  });
+  assert.ok(persistedFeedback);
+  assert.equal(persistedFeedback.projectId, projectIdA);
+  assert.equal(persistedFeedback.signalType, "HELPFUL");
 });

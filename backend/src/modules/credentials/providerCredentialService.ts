@@ -240,6 +240,42 @@ export function createProviderCredentialService(
       return { deleted: true, id: credentialId };
     },
 
+    async revealProjectCredential(
+      userId: string,
+      credentialId: string
+    ): Promise<{ id: string; projectId: string; providerSlug: string; secret: string }> {
+      const existing = await db.providerCredential.findUnique({
+        where: { id: credentialId },
+      });
+      if (!existing) {
+        throw new ApiError(
+          404,
+          "CREDENTIAL_NOT_FOUND",
+          "Provider credential was not found"
+        );
+      }
+      if (existing.userId !== userId) {
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "You do not have permission to access this provider credential"
+        );
+      }
+
+      const secret = decryptProviderSecret({
+        encryptedSecret: existing.encryptedSecret,
+        iv: existing.iv,
+        authTag: existing.authTag,
+      });
+
+      return {
+        id: existing.id,
+        projectId: existing.projectId,
+        providerSlug: existing.providerSlug,
+        secret,
+      };
+    },
+
     async resolveProjectCredentialSlugs(projectId: string): Promise<Set<string>> {
       if (typeof db.providerCredential?.findMany !== "function") {
         return new Set();

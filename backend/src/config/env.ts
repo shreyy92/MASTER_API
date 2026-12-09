@@ -81,6 +81,7 @@ const rawEnvSchema = z.object({
   RATE_LIMIT_GENERAL_MAX: z.coerce.number().int().min(1).default(300),
   EXECUTION_DEFAULT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(8000),
   EXECUTION_MAX_RESPONSE_BYTES: z.coerce.number().int().min(1024).max(10_485_760).default(1_048_576),
+  AUTO_DISCOVERY_REFRESH_INTERVAL_MS: z.coerce.number().int().min(0).max(86_400_000).optional(),
 });
 
 export function parseBackendEnv(rawInput: NodeJS.ProcessEnv) {
@@ -98,7 +99,7 @@ export function parseBackendEnv(rawInput: NodeJS.ProcessEnv) {
   const isTest = data.NODE_ENV === "test";
 
   const corsOrigins = data.CORS_ORIGIN.split(",")
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   if (corsOrigins.length === 0) {
@@ -171,6 +172,8 @@ export function parseBackendEnv(rawInput: NodeJS.ProcessEnv) {
     cookieSecure,
     cookieSameSite: data.COOKIE_SAME_SITE,
     allowLocalLanCors: !isProduction && data.CORS_ALLOW_LOCAL_LAN,
+    autoDiscoveryRefreshIntervalMs:
+      data.AUTO_DISCOVERY_REFRESH_INTERVAL_MS ?? (isTest ? 0 : 15 * 60 * 1000),
     cookieDomain:
       data.COOKIE_DOMAIN && data.COOKIE_DOMAIN.trim().length > 0
         ? data.COOKIE_DOMAIN.trim()

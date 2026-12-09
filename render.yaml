@@ -1,0 +1,48 @@
+databases:
+  - name: master-api-db
+    plan: free
+    databaseName: master_api
+    user: master_api
+
+services:
+  - type: web
+    name: master-api-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run prisma:generate && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 4000
+      - key: TRUST_PROXY
+        value: 1
+      - key: COOKIE_SECURE
+        value: true
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: CORS_ALLOW_LOCAL_LAN
+        value: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: master-api-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      - key: API_KEY_HMAC_SECRET
+        generateValue: true
+      - key: PASSWORD_RESET_SECRET
+        generateValue: true
+      - key: PROVIDER_CREDENTIAL_ENCRYPTION_KEY
+        generateValue: true
+      - key: AUTO_DISCOVERY_REFRESH_INTERVAL_MS
+        value: 900000

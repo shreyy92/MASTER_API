@@ -71,7 +71,12 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
 
   usageRouter.get("/routing", ...routingUsageHandler);
 
-  v1Router.use("/categories", createCategoryRouter(options.db));
+  v1Router.use(
+    "/categories",
+    createCategoryRouter(options.db, {
+      safeFetchOptions: options.safeFetchOptions,
+    })
+  );
   v1Router.use("/providers", createProviderRouter(options.db));
   v1Router.use("/catalog", createCatalogRouter(options.db));
   v1Router.use(

@@ -21,17 +21,17 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
   // 1. Seed once and assert counts
   const firstSeed = await seedProviderCatalogue(db);
   assert.deepEqual(firstSeed, {
-    categoriesCount: 10,
-    providersCount: 17,
-    catalogEntriesCount: 19,
+    categoriesCount: 11,
+    providersCount: 24,
+    catalogEntriesCount: 28,
   });
 
   // 2. Re-run seed to verify idempotency (no duplicate rows)
   const secondSeed = await seedProviderCatalogue(db);
   assert.deepEqual(secondSeed, firstSeed);
-  assert.equal(db._store.apiCategories.length, 10);
-  assert.equal(db._store.apiProviders.length, 17);
-  assert.equal(db._store.apiCatalogEntries.length, 19);
+  assert.equal(db._store.apiCategories.length, 11);
+  assert.equal(db._store.apiProviders.length, 24);
+  assert.equal(db._store.apiCatalogEntries.length, 28);
 
   const app = createApp({
     db,
@@ -53,7 +53,7 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     assert.equal(categoriesRes.status, 200);
     const categoriesBody = await categoriesRes.json();
     assert.equal(categoriesBody.success, true);
-    assert.equal(categoriesBody.data.items.length, 10);
+    assert.equal(categoriesBody.data.items.length, 11);
     assert.equal(categoriesBody.data.items[0].slug, "ai-ml");
     assert.ok(categoriesBody.data.items.every((c: { apiCount: number }) => c.apiCount >= 1));
 
@@ -93,12 +93,12 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     const openMeteoBody = await openMeteoRes.json();
     assert.equal(openMeteoBody.data.slug, "open-meteo");
     assert.ok(Array.isArray(openMeteoBody.data.apis));
-    assert.equal(openMeteoBody.data.apis.length, 1);
+    assert.equal(openMeteoBody.data.apis.length, 2);
 
     const openMeteoApisRes = await fetch(`${base}/providers/open-meteo/apis`);
     assert.equal(openMeteoApisRes.status, 200);
     const openMeteoApisBody = await openMeteoApisRes.json();
-    assert.equal(openMeteoApisBody.data.items.length, 1);
+    assert.equal(openMeteoApisBody.data.items.length, 2);
 
     const missingProvRes = await fetch(`${base}/providers/no-such-provider`);
     assert.equal(missingProvRes.status, 404);
@@ -126,8 +126,8 @@ test("Provider registry seed idempotency, catalogue queries, filtering, and erro
     assert.equal(sortedCatalogRes.status, 200);
     const sortedCatalogBody = await sortedCatalogRes.json();
     assert.equal(sortedCatalogBody.data.items.length, 5);
-    assert.equal(sortedCatalogBody.data.pagination.total, 19);
-    assert.equal(sortedCatalogBody.data.pagination.totalPages, 4);
+    assert.equal(sortedCatalogBody.data.pagination.total, 28);
+    assert.equal(sortedCatalogBody.data.pagination.totalPages, 6);
 
     // 10. Catalogue detail endpoint
     const entryDetailRes = await fetch(`${base}/catalog/open-meteo-weather-forecast`);

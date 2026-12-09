@@ -73,13 +73,66 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
+let memoryCsrfToken: string | null = null;
+let csrfFetchInFlight: Promise<string | null> | null = null;
+
+const CSRF_EXEMPT_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/csrf",
+]);
+
+function getActiveCsrfToken(): string | null {
+  return readCookie("ma_csrf_token") ?? memoryCsrfToken;
+}
+
+function captureCsrfHeader(res: Response): void {
+  const headerToken = res.headers.get("x-csrf-token")?.trim();
+  if (headerToken) {
+    memoryCsrfToken = headerToken;
+  }
+}
+
+async function ensureCsrfToken(): Promise<string | null> {
+  const existing = getActiveCsrfToken();
+  if (existing) return existing;
+  if (csrfFetchInFlight) return csrfFetchInFlight;
+
+  csrfFetchInFlight = (async () => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/auth/csrf`, {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+      captureCsrfHeader(res);
+      if (memoryCsrfToken) return memoryCsrfToken;
+      const body = (await res.json().catch(() => null)) as
+        | { data?: { csrfToken?: string } }
+        | null;
+      if (body?.data?.csrfToken) {
+        memoryCsrfToken = body.data.csrfToken;
+        return memoryCsrfToken;
+      }
+      return readCookie("ma_csrf_token");
+    } catch {
+      return null;
+    } finally {
+      csrfFetchInFlight = null;
+    }
+  })();
+
+  return csrfFetchInFlight;
+}
 
 async function attemptSessionRefresh(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {
     try {
-      const csrfToken = readCookie("ma_csrf_token");
+      const csrfToken = await ensureCsrfToken();
       const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
         method: "POST",
         credentials: "include",
@@ -88,6 +141,7 @@ async function attemptSessionRefresh(): Promise<boolean> {
           ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         },
       });
+      captureCsrfHeader(res);
       return res.ok;
     } catch {
       return false;
@@ -122,9 +176,9 @@ export async function apiRequest<T>(
   const onExternalAbort = () => controller.abort();
   signal?.addEventListener("abort", onExternalAbort, { once: true });
 
-  const csrfToken = MUTATING_METHODS.has(upperMethod)
-    ? readCookie("ma_csrf_token")
-    : null;
+  const needsCsrf =
+    MUTATING_METHODS.has(upperMethod) && !CSRF_EXEMPT_PATHS.has(normalizedPath);
+  const csrfToken = needsCsrf ? await ensureCsrfToken() : null;
 
   try {
     const response = await fetch(url, {
@@ -140,6 +194,11 @@ export async function apiRequest<T>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
+
+    captureCsrfHeader(response);
+    if (normalizedPath.startsWith("/auth/logout") && response.ok) {
+      memoryCsrfToken = null;
+    }
 
     if (
       response.status === 401 &&

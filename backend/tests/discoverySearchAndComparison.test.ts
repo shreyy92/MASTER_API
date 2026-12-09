@@ -146,6 +146,34 @@ test("Intelligent multi-source discovery search, synonyms, 22-field comparison, 
     assert.equal(payRes.status, 200);
     const payBody = await payRes.json();
     assert.ok(payBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "stripe"));
+    assert.ok(payBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "paypal"));
+
+    // 3b. All required user topics + natural language prompts + endpointUrl & accessGroup checks
+    const [dsRes, mlRes, geoRes, newsRes, nlWeatherRes] = await Promise.all([
+      fetch(`${base}/discovery/search?q=Data%20Science%20APIs&includeExternal=false`),
+      fetch(`${base}/discovery/search?q=Machine%20Learning%20API&includeExternal=false`),
+      fetch(`${base}/discovery/search?q=Geolocation%20API&includeExternal=false`),
+      fetch(`${base}/discovery/search?q=News%20API&includeExternal=false`),
+      fetch(`${base}/discovery/search?q=${encodeURIComponent("Find a free weather API.")}&includeExternal=false`),
+    ]);
+    assert.equal(dsRes.status, 200);
+    assert.equal(mlRes.status, 200);
+    assert.equal(geoRes.status, 200);
+    assert.equal(newsRes.status, 200);
+    assert.equal(nlWeatherRes.status, 200);
+
+    const dsBody = await dsRes.json();
+    const mlBody = await mlRes.json();
+    const geoBody = await geoRes.json();
+    const newsBody = await newsRes.json();
+    const nlWeatherBody = await nlWeatherRes.json();
+
+    assert.ok(dsBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "openml"));
+    assert.ok(dsBody.data.items.some((i: { accessGroup: string; endpointUrl: string | null }) => i.accessGroup === "FREE_NO_KEY" && typeof i.endpointUrl === "string"));
+    assert.ok(mlBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "hugging-face" || i.providerSlug === "openml"));
+    assert.ok(geoBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "osm-nominatim" || i.providerSlug === "mapbox"));
+    assert.ok(newsBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "newsapi" || i.providerSlug === "spaceflight-news-api"));
+    assert.ok(nlWeatherBody.data.items.some((i: { providerSlug: string }) => i.providerSlug === "open-meteo"));
 
     // 4. Caching prevents repeat external fetches within TTL
     const callsBeforeRepeat = apisGuruCallCount;

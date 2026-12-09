@@ -1,9 +1,12 @@
+import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 
 import type { createAuthService } from "../services/authService";
 import { ApiError } from "../utils/ApiError";
 import {
   clearAuthCookies,
+  CSRF_COOKIE_NAME,
+  issueCsrfCookie,
   REFRESH_COOKIE_NAME,
   setAuthCookies,
 } from "../utils/cookies";
@@ -20,6 +23,16 @@ export function createAuthController(
   authService: ReturnType<typeof createAuthService>
 ) {
   return {
+    async csrf(req: Request, res: Response): Promise<void> {
+      const existing = req.cookies?.[CSRF_COOKIE_NAME] as string | undefined;
+      const csrfToken =
+        existing && existing.trim().length >= 16
+          ? existing
+          : crypto.randomBytes(32).toString("hex");
+      issueCsrfCookie(res, csrfToken);
+      sendSuccess(res, { csrfToken }, "CSRF token issued");
+    },
+
     async register(
       _req: Request,
       res: Response,

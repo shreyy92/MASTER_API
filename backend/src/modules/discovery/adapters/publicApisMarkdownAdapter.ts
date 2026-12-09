@@ -82,20 +82,42 @@ export function parsePublicApisMarkdown(
   return results;
 }
 
+const PUBLIC_APIS_MIRROR_URL =
+  "https://cdn.jsdelivr.net/gh/public-apis/public-apis@master/README.md";
+
 export class PublicApisMarkdownAdapter implements DiscoverySourceAdapter {
   public readonly adapterType = "PUBLIC_APIS_MARKDOWN";
 
   public async discover(
     context: DiscoverySourceAdapterContext
   ): Promise<RawDiscoveredApi[]> {
-    const body =
-      context.rawPayloadOverride ??
-      (
-        await safeFetchExternal(context.source.baseUrl, {
-          ...context.safeFetchOptions,
-          maxBytes: 4 * 1024 * 1024,
-        })
-      ).body;
+    let body: string;
+    if (context.rawPayloadOverride !== undefined) {
+      body = context.rawPayloadOverride;
+    } else {
+      try {
+        body = (
+          await safeFetchExternal(context.source.baseUrl, {
+            ...context.safeFetchOptions,
+            maxBytes: 4 * 1024 * 1024,
+          })
+        ).body;
+      } catch (primaryErr) {
+        // Fallback to SSRF-checked jsDelivr CDN mirror if raw.githubusercontent.com fails/times out
+        const isDefaultGitHubRaw =
+          context.source.baseUrl.includes("raw.githubusercontent.com/public-apis/public-apis");
+        const isCustomMockedFetch = Boolean(context.safeFetchOptions?.fetchImpl);
+        if (!isDefaultGitHubRaw || isCustomMockedFetch) {
+          throw primaryErr;
+        }
+        body = (
+          await safeFetchExternal(PUBLIC_APIS_MIRROR_URL, {
+            ...context.safeFetchOptions,
+            maxBytes: 4 * 1024 * 1024,
+          })
+        ).body;
+      }
+    }
 
     return parsePublicApisMarkdown(body, {
       limit: context.limit,

@@ -17,6 +17,8 @@ import type {
   PrismaClient,
   ProviderAccessType,
   ProviderStatus,
+  ProviderUpdateEventType,
+  RecommendationSignalType,
   RoutingStatus,
   RoutingStrategy,
   UnifiedApiStatus,
@@ -84,6 +86,7 @@ interface ApiCategoryRow {
   icon: string;
   displayOrder: number;
   status: CategoryStatus;
+  lastDiscoveryAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -114,6 +117,7 @@ interface ApiProviderRow {
   sdkSupport: string[];
   discoveryCandidateId: string | null;
   lastVerifiedAt: Date | null;
+  lastCheckedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -394,6 +398,7 @@ interface ApiCatalogEntryRow {
   sdkSupport: string[];
   discoveryCandidateId: string | null;
   lastVerifiedAt: Date | null;
+  lastCheckedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -630,6 +635,34 @@ interface ProviderCircuitBreakerRow {
   updatedAt: Date;
 }
 
+interface ProviderUpdateHistoryRow {
+  id: string;
+  providerId: string;
+  catalogEntryId: string | null;
+  categorySlug: string | null;
+  eventType: ProviderUpdateEventType;
+  sourceName: string;
+  sourceUrl: string | null;
+  summary: string;
+  changes: Prisma.JsonValue | null;
+  checkedAt: Date;
+}
+
+interface RecommendationFeedbackRow {
+  id: string;
+  userId: string | null;
+  projectId: string | null;
+  query: string;
+  normalizedTopic: string;
+  categorySlug: string | null;
+  catalogEntryId: string;
+  providerId: string;
+  signalType: RecommendationSignalType;
+  satisfactionScore: number | null;
+  notes: string | null;
+  createdAt: Date;
+}
+
 function pickSelect<T extends Record<string, unknown>>(
   row: T,
   select?: Record<string, boolean>
@@ -666,6 +699,8 @@ export function createInMemoryPrisma() {
   const unifiedApiConfigurations: UnifiedApiConfigurationRow[] = [];
   const unifiedApiProviders: UnifiedApiProviderRow[] = [];
   const unifiedApiCapabilities: UnifiedApiCapabilityRow[] = [];
+  const providerUpdateHistories: ProviderUpdateHistoryRow[] = [];
+  const recommendationFeedbacks: RecommendationFeedbackRow[] = [];
 
   const nextId = (prefix: string) =>
     `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
@@ -737,6 +772,8 @@ export function createInMemoryPrisma() {
       unifiedApiConfigurations,
       unifiedApiProviders,
       unifiedApiCapabilities,
+      providerUpdateHistories,
+      recommendationFeedbacks,
     },
 
     async $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R> {
@@ -1174,6 +1211,7 @@ export function createInMemoryPrisma() {
                     slug: prov?.slug ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
                     documentationUrl: prov?.documentationUrl ?? null,
+                    logoUrl: prov?.logoUrl ?? null,
                   },
                 }
               : {}),
@@ -1524,10 +1562,41 @@ export function createInMemoryPrisma() {
           icon: args.create.icon ?? "layers",
           displayOrder: args.create.displayOrder ?? 0,
           status: args.create.status ?? "ACTIVE",
+          lastDiscoveryAt: args.create.lastDiscoveryAt ?? null,
           createdAt: now,
           updatedAt: now,
         };
         apiCategories.push(row);
+        return { ...row };
+      },
+      async create(args: {
+        data: Partial<ApiCategoryRow> & { name: string; slug: string };
+      }) {
+        const now = new Date();
+        const row: ApiCategoryRow = {
+          id: nextId("cat"),
+          name: args.data.name,
+          slug: args.data.slug,
+          description: args.data.description ?? null,
+          icon: args.data.icon ?? "layers",
+          displayOrder: args.data.displayOrder ?? 0,
+          status: args.data.status ?? "ACTIVE",
+          lastDiscoveryAt: args.data.lastDiscoveryAt ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        apiCategories.push(row);
+        return { ...row };
+      },
+      async update(args: {
+        where: { id?: string; slug?: string };
+        data: Partial<ApiCategoryRow>;
+      }) {
+        const row = apiCategories.find((c) =>
+          args.where.slug ? c.slug === args.where.slug : c.id === args.where.id
+        );
+        if (!row) throw new Error("ApiCategory not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
         return { ...row };
       },
       async findMany(args?: {
@@ -1873,6 +1942,7 @@ export function createInMemoryPrisma() {
           sdkSupport: [...(args.create.sdkSupport ?? [])],
           discoveryCandidateId: args.create.discoveryCandidateId ?? null,
           lastVerifiedAt: args.create.lastVerifiedAt ?? null,
+          lastCheckedAt: args.create.lastCheckedAt ?? null,
           createdAt: now,
           updatedAt: now,
         };
@@ -1928,14 +1998,27 @@ export function createInMemoryPrisma() {
           sdkSupport: [...(args.data.sdkSupport ?? [])],
           discoveryCandidateId: args.data.discoveryCandidateId ?? null,
           lastVerifiedAt: args.data.lastVerifiedAt ?? null,
+          lastCheckedAt: args.data.lastCheckedAt ?? null,
           createdAt: now,
           updatedAt: now,
         };
         apiCatalogEntries.push(row);
         return { ...row };
       },
+      async update(args: {
+        where: { id?: string; slug?: string };
+        data: Partial<ApiCatalogEntryRow>;
+      }) {
+        const row = apiCatalogEntries.find((e) =>
+          args.where.slug ? e.slug === args.where.slug : e.id === args.where.id
+        );
+        if (!row) throw new Error("ApiCatalogEntry not found");
+        Object.assign(row, args.data, { updatedAt: new Date() });
+        return { ...row };
+      },
       async findMany(args?: {
         where?: {
+          categoryId?: string;
           category?: { slug?: string };
           provider?: { slug?: string };
           accessType?: ProviderAccessType;
@@ -1965,6 +2048,7 @@ export function createInMemoryPrisma() {
           const prov = apiProviders.find((p) => p.id === row.providerId);
           const cat = apiCategories.find((c) => c.id === row.categoryId);
           if (where.slug?.in && !where.slug.in.includes(row.slug)) return false;
+          if (where.categoryId && row.categoryId !== where.categoryId) return false;
           if (
             where.providerId &&
             typeof where.providerId === "string" &&
@@ -2033,6 +2117,7 @@ export function createInMemoryPrisma() {
                     baseUrl: prov?.baseUrl ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
                     documentationUrl: prov?.documentationUrl ?? null,
+                    logoUrl: prov?.logoUrl ?? null,
                     accessType: prov?.accessType ?? "PUBLIC_NO_KEY",
                     authenticationType: prov?.authenticationType ?? "NONE",
                     status: prov?.status ?? "ACTIVE",
@@ -2288,6 +2373,7 @@ export function createInMemoryPrisma() {
                     slug: prov?.slug ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
                     documentationUrl: prov?.documentationUrl ?? null,
+                    logoUrl: prov?.logoUrl ?? null,
                   },
                 }
               : {}),
@@ -2938,6 +3024,7 @@ export function createInMemoryPrisma() {
                     slug: prov?.slug ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
                     documentationUrl: prov?.documentationUrl ?? null,
+                    logoUrl: prov?.logoUrl ?? null,
                   },
                 }
               : {}),
@@ -3692,6 +3779,7 @@ export function createInMemoryPrisma() {
                     slug: prov?.slug ?? "",
                     websiteUrl: prov?.websiteUrl ?? null,
                     documentationUrl: prov?.documentationUrl ?? null,
+                    logoUrl: prov?.logoUrl ?? null,
                   },
                 }
               : {}),
@@ -4019,6 +4107,151 @@ export function createInMemoryPrisma() {
           }
         }
         return { count };
+      },
+    },
+
+    providerUpdateHistory: {
+      async create(args: {
+        data: {
+          providerId: string;
+          catalogEntryId?: string | null;
+          categorySlug?: string | null;
+          eventType: ProviderUpdateEventType;
+          sourceName: string;
+          sourceUrl?: string | null;
+          summary: string;
+          changes?: Prisma.InputJsonValue | null;
+          checkedAt?: Date;
+        };
+      }) {
+        const row: ProviderUpdateHistoryRow = {
+          id: nextId("puh"),
+          providerId: args.data.providerId,
+          catalogEntryId: args.data.catalogEntryId ?? null,
+          categorySlug: args.data.categorySlug ?? null,
+          eventType: args.data.eventType,
+          sourceName: args.data.sourceName,
+          sourceUrl: args.data.sourceUrl ?? null,
+          summary: args.data.summary,
+          changes: (args.data.changes as Prisma.JsonValue) ?? null,
+          checkedAt: args.data.checkedAt ?? new Date(),
+        };
+        providerUpdateHistories.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: { providerId?: string; catalogEntryId?: string; categorySlug?: string };
+        take?: number;
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+        include?: { provider?: unknown; catalogEntry?: unknown };
+      }) {
+        const filtered = providerUpdateHistories.filter((r) => {
+          if (args?.where?.providerId && r.providerId !== args.where.providerId) return false;
+          if (args?.where?.catalogEntryId && r.catalogEntryId !== args.where.catalogEntryId) {
+            return false;
+          }
+          if (args?.where?.categorySlug && r.categorySlug !== args.where.categorySlug) {
+            return false;
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy ?? [{ checkedAt: "desc" }]
+        ) as unknown as ProviderUpdateHistoryRow[];
+        const sliced = args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
+        return sliced.map((r) => {
+          const prov = apiProviders.find((p) => p.id === r.providerId);
+          const entry = r.catalogEntryId
+            ? apiCatalogEntries.find((e) => e.id === r.catalogEntryId)
+            : null;
+          return {
+            ...r,
+            ...(args?.include?.provider
+              ? { provider: prov ? { name: prov.name, slug: prov.slug } : { name: "", slug: "" } }
+              : {}),
+            ...(args?.include?.catalogEntry
+              ? {
+                  catalogEntry: entry
+                    ? {
+                        name: entry.name,
+                        slug: entry.slug,
+                        accessType: entry.accessType,
+                        verificationStatus: entry.verificationStatus,
+                      }
+                    : null,
+                }
+              : {}),
+          };
+        });
+      },
+    },
+
+    recommendationFeedback: {
+      async create(args: {
+        data: {
+          userId?: string | null;
+          projectId?: string | null;
+          query: string;
+          normalizedTopic: string;
+          categorySlug?: string | null;
+          catalogEntryId: string;
+          providerId: string;
+          signalType: RecommendationSignalType;
+          satisfactionScore?: number | null;
+          notes?: string | null;
+        };
+      }) {
+        const row: RecommendationFeedbackRow = {
+          id: nextId("recfb"),
+          userId: args.data.userId ?? null,
+          projectId: args.data.projectId ?? null,
+          query: args.data.query,
+          normalizedTopic: args.data.normalizedTopic,
+          categorySlug: args.data.categorySlug ?? null,
+          catalogEntryId: args.data.catalogEntryId,
+          providerId: args.data.providerId,
+          signalType: args.data.signalType,
+          satisfactionScore: args.data.satisfactionScore ?? null,
+          notes: args.data.notes ?? null,
+          createdAt: new Date(),
+        };
+        recommendationFeedbacks.push(row);
+        return { ...row };
+      },
+      async findMany(args?: {
+        where?: {
+          normalizedTopic?: string;
+          categorySlug?: string;
+          catalogEntryId?: string | { in?: string[] };
+        };
+        take?: number;
+        orderBy?: Array<Record<string, "asc" | "desc">>;
+      }) {
+        const filtered = recommendationFeedbacks.filter((r) => {
+          const w = args?.where;
+          if (!w) return true;
+          if (w.normalizedTopic && r.normalizedTopic !== w.normalizedTopic) return false;
+          if (w.categorySlug && r.categorySlug !== w.categorySlug) return false;
+          if (w.catalogEntryId) {
+            if (typeof w.catalogEntryId === "string" && r.catalogEntryId !== w.catalogEntryId) {
+              return false;
+            }
+            if (
+              typeof w.catalogEntryId === "object" &&
+              w.catalogEntryId.in &&
+              !w.catalogEntryId.in.includes(r.catalogEntryId)
+            ) {
+              return false;
+            }
+          }
+          return true;
+        });
+        const sorted = sortRows(
+          filtered as unknown as Array<Record<string, unknown>>,
+          args?.orderBy ?? [{ createdAt: "desc" }]
+        ) as unknown as RecommendationFeedbackRow[];
+        return args?.take !== undefined ? sorted.slice(0, args.take) : sorted;
       },
     },
   };

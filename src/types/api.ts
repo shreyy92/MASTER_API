@@ -61,6 +61,33 @@ export interface DatabaseHealthData {
   timestamp: string;
 }
 
+export interface CategoryCoverageMetrics {
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  totalDiscoveredApis: number;
+  verifiedApis: number;
+  partiallyVerifiedApis: number;
+  unverifiedApis: number;
+  freeNoKeyApis: number;
+  freeTierApis: number;
+  paidApis: number;
+  unknownAccessApis: number;
+  authRequiredCount: number;
+  activeProviderCount: number;
+  lastDiscoveryUpdate: string | null;
+  needsPopulation: boolean;
+}
+
+export interface CategoryUpdateHistoryItem {
+  id: string;
+  eventType: "DISCOVERED" | "URL_VALIDATED" | "METADATA_REFRESHED" | "VALIDATION_FAILED";
+  sourceName: string;
+  sourceUrl: string | null;
+  summary: string;
+  checkedAt: string;
+}
+
 export interface ApiCategoryItem {
   id: string;
   name: string;
@@ -71,6 +98,9 @@ export interface ApiCategoryItem {
   status: CategoryStatus;
   providerCount: number;
   apiCount: number;
+  lastDiscoveryAt?: string | null;
+  coverage?: CategoryCoverageMetrics;
+  recentUpdates?: CategoryUpdateHistoryItem[];
   createdAt: string;
   updatedAt: string;
 }
@@ -565,6 +595,13 @@ export interface SearchSourceStatus {
   error?: string;
 }
 
+export interface DiscoveryExampleRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  sampleParameters: unknown;
+}
+
 export interface DiscoverySearchResultItem {
   id: string;
   catalogSlug: string;
@@ -574,10 +611,18 @@ export interface DiscoverySearchResultItem {
   sourceName: string;
   providerName: string;
   providerSlug: string;
+  logoUrl: string | null;
   apiName: string;
   description: string;
   categoryName: string;
   categorySlug: string;
+  accessGroup: "FREE_NO_KEY" | "FREE_TIER_OR_FREEMIUM" | "PAID" | "UNVERIFIED";
+  endpointUrl: string | null;
+  requestMethod: string | null;
+  exampleRequest: DiscoveryExampleRequest | null;
+  exampleResponseFields: string[];
+  credentialConfigured: boolean;
+  credentialId: string | null;
   officialWebsite: string | null;
   officialDocumentation: string | null;
   officialSignupUrl: string | null;
@@ -764,4 +809,143 @@ export interface UnifiedRuntimeEnvelope extends RouteSuccessEnvelope {
     version: number;
     configuredStrategy: RoutingStrategy;
   };
+}
+
+export interface DiscoveryIngestionReport {
+  categorySlug: string;
+  categoryName: string;
+  categoryCreated: boolean;
+  evaluatedCount: number;
+  addedCount: number;
+  updatedCount: number;
+  skippedDuplicateCount: number;
+  failedValidationCount: number;
+  sourcesQueried: SearchSourceStatus[];
+  addedEntries: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    providerName: string;
+    accessType: ProviderAccessType;
+    authenticationType: AuthenticationType;
+    verificationStatus: CatalogVerificationStatus;
+    documentationUrl: string | null;
+  }>;
+}
+
+export interface CategoryRefreshPayload {
+  refresh: {
+    categorySlug: string;
+    categoryName: string;
+    mode: "auto" | "manual";
+    skippedCooldown: boolean;
+    ingestion: DiscoveryIngestionReport | null;
+    urlValidation: { checkedCount: number; failedCount: number };
+    coverageBefore: CategoryCoverageMetrics | null;
+    coverageAfter: CategoryCoverageMetrics | null;
+  };
+  category: ApiCategoryItem;
+}
+
+export interface BatchRefreshPayload {
+  mode: "auto" | "manual";
+  startedAt: string;
+  completedAt: string;
+  categoriesProcessed: number;
+  totalAddedApis: number;
+  totalUpdatedApis: number;
+  skippedDueToLock: boolean;
+}
+
+export interface ScoreBreakdown {
+  relevance: number;
+  featureCoverage: number;
+  freeAvailability: number;
+  authFriction: number;
+  pricingClarity: number;
+  rateLimits: number;
+  documentationQuality: number;
+  measuredReliability: number;
+  measuredLatency: number;
+  verificationAndFeedback: number;
+}
+
+export interface RecommendedProviderCard {
+  catalogSlug: string;
+  catalogEntryId: string;
+  providerId: string;
+  providerName: string;
+  providerSlug: string;
+  apiName: string;
+  description: string;
+  categoryName: string;
+  categorySlug: string;
+  accessType: ProviderAccessType;
+  authenticationType: AuthenticationType | string;
+  verificationStatus: CatalogVerificationStatus | "UNVERIFIED";
+  keyRequired: boolean;
+  freeTierQuota: string;
+  rateLimits: string;
+  paidPlans: string;
+  documentationUrl: string | null;
+  officialWebsite: string | null;
+  officialSignupUrl: string | null;
+  keyAcquisitionInstructions: string;
+  endpointUrl: string | null;
+  supportedFeatures: string[];
+  totalScore: number;
+  scoreBreakdown: ScoreBreakdown;
+  whyRecommended: string[];
+  advantages: string[];
+  limitations: string[];
+  whyRankedLower: string | null;
+  telemetry: {
+    healthState: string;
+    totalObservations: number;
+    successRate: number | null;
+    averageLatencyMs: number | null;
+    feedbackPositiveCount: number;
+    feedbackNegativeCount: number;
+    feedbackSelectionCount: number;
+  };
+}
+
+export interface RecommendationPayload {
+  query: string;
+  normalizedTopic: string;
+  categorySlug: string | null;
+  autoDiscoveredCount: number;
+  bestMatch: RecommendedProviderCard | null;
+  alternatives: RecommendedProviderCard[];
+  totalEvaluated: number;
+  knowledgeBaseMeta: {
+    scoringMode: "deterministic_weighted_with_telemetry";
+    trainedMlModel: false;
+    totalExecutionObservations: number;
+    totalFeedbackSignalsUsed: number;
+    explanation: string;
+  };
+  emptyReason: string | null;
+}
+
+export interface DiscoveryUpdatesPayload {
+  updates: Array<{
+    id: string;
+    providerId: string;
+    catalogEntryId: string | null;
+    categorySlug: string | null;
+    eventType: string;
+    sourceName: string;
+    sourceUrl: string | null;
+    summary: string;
+    checkedAt: string;
+    provider?: { name: string; slug: string };
+    catalogEntry?: {
+      name: string;
+      slug: string;
+      accessType: ProviderAccessType;
+      verificationStatus: CatalogVerificationStatus;
+    } | null;
+  }>;
+  coverage: CategoryCoverageMetrics[];
 }

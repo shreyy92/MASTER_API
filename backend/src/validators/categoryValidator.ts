@@ -16,5 +16,20 @@ export const listCategoriesQuerySchema = z.object({
   status: z.enum(["ACTIVE", "INACTIVE"]).optional(),
 });
 
+export const getCategoryDetailQuerySchema = z.object({
+  autoPopulate: z
+    .enum(["true", "false", "1", "0"])
+    .optional()
+    .transform((v) => v === "true" || v === "1"),
+});
+
+export const discoverCategoryBodySchema = z.object({
+  topic: z.string().trim().min(2, "Topic must be at least 2 characters").max(120),
+  limit: z.coerce.number().int().min(1).max(15).optional().default(8),
+  verifyUrls: z.boolean().optional().default(true),
+});
+
 export type ListCategoriesQuery = z.infer<typeof listCategoriesQuerySchema>;
 export type CategorySlugParam = z.infer<typeof slugParamSchema>;
+export type GetCategoryDetailQuery = z.infer<typeof getCategoryDetailQuerySchema>;
+export type DiscoverCategoryBody = z.infer<typeof discoverCategoryBodySchema>;

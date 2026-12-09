@@ -41,6 +41,13 @@ export function createCredentialRouter(
     validateBody(upsertCredentialSchema),
     controller.upsert
   );
+  router.post(
+    "/:id/reveal",
+    mutationLimiter,
+    requireCsrf,
+    validateParams(credentialIdParamSchema),
+    controller.reveal
+  );
   router.delete(
     "/:id",
     requireCsrf,

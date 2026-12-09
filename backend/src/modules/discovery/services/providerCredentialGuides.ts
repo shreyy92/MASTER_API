@@ -179,6 +179,76 @@ export const VERIFIED_PROVIDER_GUIDES: Record<string, ProviderCredentialGuide> =
     commercialUseAllowed: null,
     sdkSupport: ["REST / HTTP"],
   },
+  openml: {
+    providerSlug: "openml",
+    officialSignupUrl: "https://www.openml.org/register",
+    keyAcquisitionInstructions:
+      "No API key required for reading open datasets and ML benchmarks; register on openml.org only to upload runs.",
+    pricingUnit: "Free open platform",
+    paidPlanSummary: "None (open research platform).",
+    commercialUseAllowed: null,
+    sdkSupport: ["REST / HTTP", "Python (openml)", "R (OpenML)"],
+  },
+  arxiv: {
+    providerSlug: "arxiv",
+    officialSignupUrl: "https://info.arxiv.org/help/api/index.html",
+    keyAcquisitionInstructions:
+      "No API key or account required. Query export.arxiv.org/api/query directly while honoring the 3-second delay recommendation.",
+    pricingUnit: "Free public archive",
+    paidPlanSummary: "None (open research archive).",
+    commercialUseAllowed: null,
+    sdkSupport: ["REST / HTTP", "Python (arxiv)"],
+  },
+  mapbox: {
+    providerSlug: "mapbox",
+    officialSignupUrl: "https://account.mapbox.com/auth/signup/",
+    keyAcquisitionInstructions:
+      "Create a Mapbox account and generate an access_token under Account -> Access tokens.",
+    pricingUnit: "per_1000_requests",
+    paidPlanSummary: "Free tier up to 100k geocoding calls/month; pay-as-you-go above.",
+    commercialUseAllowed: true,
+    sdkSupport: ["Node.js", "Python", "Java", "Swift", "Kotlin"],
+  },
+  newsapi: {
+    providerSlug: "newsapi",
+    officialSignupUrl: "https://newsapi.org/register",
+    keyAcquisitionInstructions:
+      "Register at newsapi.org/register to generate a free Developer key immediately.",
+    pricingUnit: "per_month",
+    paidPlanSummary: "Developer (free, localhost/non-commercial), Business ($449+/mo).",
+    commercialUseAllowed: false,
+    sdkSupport: ["REST / HTTP", "Node.js", "Python", "C#", "PHP"],
+  },
+  "guardian-open-platform": {
+    providerSlug: "guardian-open-platform",
+    officialSignupUrl: "https://open-platform.theguardian.com/access/",
+    keyAcquisitionInstructions:
+      "Register for a free Developer key via open-platform.theguardian.com/access/.",
+    pricingUnit: "per_license",
+    paidPlanSummary: "Free Developer tier; custom Commercial license via The Guardian.",
+    commercialUseAllowed: false,
+    sdkSupport: ["REST / HTTP"],
+  },
+  "alpha-vantage": {
+    providerSlug: "alpha-vantage",
+    officialSignupUrl: "https://www.alphavantage.co/support/#api-key",
+    keyAcquisitionInstructions:
+      "Request a free Alpha Vantage API key instantly at alphavantage.co/support/#api-key.",
+    pricingUnit: "per_month",
+    paidPlanSummary: "Free tier (25 req/day); paid monthly plans unlock higher RPM.",
+    commercialUseAllowed: null,
+    sdkSupport: ["REST / HTTP", "Python"],
+  },
+  paypal: {
+    providerSlug: "paypal",
+    officialSignupUrl: "https://developer.paypal.com/dashboard/",
+    keyAcquisitionInstructions:
+      "Log into developer.paypal.com/dashboard, create an App, and obtain OAuth2 Bearer access credentials.",
+    pricingUnit: "per_transaction",
+    paidPlanSummary: "Merchant transaction percentage + fixed fee per production payment.",
+    commercialUseAllowed: true,
+    sdkSupport: ["Node.js", "Python", "Java", ".NET", "PHP", "Go"],
+  },
 };
 
 export function getProviderCredentialGuide(
